@@ -24,23 +24,13 @@ include('../../../inc/includes.php');
 
 Session::checkLoginUser();
 
-// CSRF check: use the GLPI 11 helper when available, otherwise follow the
-// GLPI 10 behaviour (GLPI 10 has no checkAjaxInput() and does not attach CSRF
-// tokens to AJAX GET requests — its own ajax endpoints only call
-// checkLoginUser()). When a token is supplied, validate it against the
-// session token map without consuming it, so that repeated calls from the
-// same rendered page keep working.
-if (method_exists('Html', 'checkAjaxInput')) {
-   Html::checkAjaxInput();
-} else {
-   $provided_token = $_SERVER['HTTP_X_GLPI_CSRF_TOKEN'] ?? ($_REQUEST['_glpi_csrf_token'] ?? null);
-   if ($provided_token !== null) {
-      $token_expires = $_SESSION['glpicsrftokens'][$provided_token] ?? 0;
-      if (!is_int($token_expires) || $token_expires < time()) {
-         http_response_code(403);
-         exit;
-      }
-   }
+// CSRF check: validate a supplied token without consuming it, so repeated
+// calls from the same rendered page keep working. Requests without a token
+// remain accepted for compatibility with legacy GLPI 10 AJAX calls.
+$provided_token = $_SERVER['HTTP_X_GLPI_CSRF_TOKEN'] ?? ($_REQUEST['_glpi_csrf_token'] ?? null);
+if ($provided_token !== null && !Session::validateCSRF(['_glpi_csrf_token' => $provided_token], true)) {
+   http_response_code(403);
+   exit;
 }
 
 $action = $_REQUEST['action'] ?? '';
@@ -56,6 +46,18 @@ switch ($action) {
 
    case 'get_field_value':
       getFieldValue();
+      break;
+
+   case 'get_source_questions_glpi11':
+      getSourceQuestionsGlpi11();
+      break;
+
+   case 'get_attributes_glpi11':
+      getAttributesGlpi11();
+      break;
+
+   case 'get_field_value_glpi11':
+      getFieldValueGlpi11();
       break;
 
    default:
@@ -153,6 +155,86 @@ function getFieldValue() {
          if ($attribute !== '' && (array_key_exists($attribute, $attributes) || in_array($attribute, ['name', 'completename']))) {
             $result = PluginDynamicfieldsHelper::resolveAttributeValue($itemtype, $itemsId, $attribute);
          }
+      }
+   }
+
+   header('Content-Type: application/json; charset=UTF-8');
+   echo json_encode($result, JSON_UNESCAPED_UNICODE);
+   exit;
+}
+
+/**
+ * GLPI 11 native-form endpoint: returns compatible source questions for a form.
+ */
+function getSourceQuestionsGlpi11() {
+   $formId     = (int)($_REQUEST['form_id'] ?? 0);
+   $questionId = (int)($_REQUEST['question_id'] ?? 0);
+   $out = ['questions' => []];
+
+   if ($formId > 0 && class_exists('PluginDynamicfieldsQuestiontype11')) {
+      $questionType = new PluginDynamicfieldsQuestiontype11();
+      foreach ($questionType->getSourceQuestionsForForm($formId, $questionId) as $id => $label) {
+         $out['questions'][] = ['value' => $id, 'label' => $label];
+      }
+   }
+
+   header('Content-Type: application/json; charset=UTF-8');
+   echo json_encode($out, JSON_UNESCAPED_UNICODE);
+   exit;
+}
+
+/**
+ * GLPI 11 native-form endpoint: returns JSON list of attributes for a source question.
+ */
+function getAttributesGlpi11() {
+   $sourceQuestionId = (int)($_REQUEST['source_question_id'] ?? 0);
+   $out = ['attributes' => []];
+   if ($sourceQuestionId <= 0) {
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode($out);
+      exit;
+   }
+   $q = new \Glpi\Form\Question();
+   if (!$q->getFromDB($sourceQuestionId)) {
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode($out);
+      exit;
+   }
+   $raw = $q->fields['extra_data'] ?? '{}';
+   $extra = is_string($raw) ? json_decode($raw, true) : $raw;
+   $itemtype = (is_array($extra) && !empty($extra['itemtype'])) ? (string)$extra['itemtype'] : '';
+   $attrs = PluginDynamicfieldsHelper::getAttributesForItemtype($itemtype);
+   foreach ($attrs as $k => $label) {
+      $out['attributes'][] = ['value' => $k, 'label' => $label];
+   }
+   header('Content-Type: application/json; charset=UTF-8');
+   echo json_encode($out, JSON_UNESCAPED_UNICODE);
+   exit;
+}
+
+/**
+ * GLPI 11 native-form endpoint: resolve value for a source question/item/attribute.
+ */
+function getFieldValueGlpi11() {
+   $sourceQuestionId = (int)($_REQUEST['source_question_id'] ?? 0);
+   $itemsId          = $_REQUEST['items_id'] ?? '';
+   $attribute        = strtolower(trim((string)($_REQUEST['attribute'] ?? '')));
+   $result = ['value' => '', 'display' => ''];
+
+   if ($sourceQuestionId <= 0 || !preg_match('/^[a-z0-9_]+$/', $attribute)) {
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode($result);
+      exit;
+   }
+
+   $q = new \Glpi\Form\Question();
+   if ($q->getFromDB($sourceQuestionId)) {
+      $raw = $q->fields['extra_data'] ?? '{}';
+      $extra = is_string($raw) ? json_decode($raw, true) : $raw;
+      $itemtype = (is_array($extra) && !empty($extra['itemtype'])) ? (string)$extra['itemtype'] : '';
+      $attrs = PluginDynamicfieldsHelper::getAttributesForItemtype($itemtype);
+      if ($attribute !== '' && (array_key_exists($attribute, $attrs) || in_array($attribute, ['name', 'completename']))) {
+         $result = PluginDynamicfieldsHelper::resolveAttributeValue($itemtype, $itemsId, $attribute);
       }
    }
 

@@ -1,0 +1,28 @@
+{% import 'components/form/fields_macros.html.twig' as fields %}
+
+{% set rand = random() %}
+<div
+   class="d-flex gap-2 plugin-dynamicfields-admin"
+   id="df-admin-{{ rand }}"
+   data-ajax-url="{{ ajax_url }}"
+   data-question-id="{{ question ? question.id : 0 }}"
+>
+   <div class="flex-grow-1">
+      <label class="form-label mb-1">{{ __('Source question', 'dynamicfields') }}</label>
+      <select class="form-select" name="extra_data[source_question_id]" data-df-source-select="1">
+         <option value="0">{{ __('Select a question...', 'dynamicfields') }}</option>
+         {% for qid, qlabel in source_questions %}
+            <option value="{{ qid }}" {{ qid == source_question_id ? 'selected' : '' }}>{{ qlabel }}</option>
+         {% endfor %}
+      </select>
+   </div>
+   <div class="flex-grow-1">
+      <label class="form-label mb-1">{{ __('Attribute to display', 'dynamicfields') }}</label>
+      <select class="form-select" name="extra_data[attribute]" data-df-attribute-select="1">
+         <option value="">{{ __('Select an attribute...', 'dynamicfields') }}</option>
+         {% for key, label in attributes %}
+            <option value="{{ key }}" {{ key == attribute ? 'selected' : '' }}>{{ label }}</option>
+         {% endfor %}
+      </select>
+   </div>
+</div>

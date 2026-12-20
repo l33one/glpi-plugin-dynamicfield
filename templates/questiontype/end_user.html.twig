@@ -1,0 +1,14 @@
+{% set input_name = question.getEndUserInputName() %}
+<div class="plugin-dynamicfields-glpi11" data-source-question-id="{{ source_question_id }}" data-attribute="{{ attribute }}" data-ajax-url="{{ ajax_url }}">
+   <input
+      type="text"
+      class="form-control plugin-dynamicfields-value"
+      name="{{ input_name }}"
+      value="{{ question.fields.default_value ?? '' }}"
+      readonly
+      aria-label="{{ question.fields.name }}"
+      {{ question.fields.is_mandatory ? 'required' : '' }}
+      data-df-native="1"
+   >
+   <small class="text-muted">{{ __('Filled automatically from the source question.', 'dynamicfields') }}</small>
+</div>

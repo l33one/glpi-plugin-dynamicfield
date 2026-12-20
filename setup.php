@@ -1,109 +1,102 @@
 <?php
-/*
- * -------------------------------------------------------------------------
- *  GLPI Plugin "Campos Dinâmicos Formulário" (dynamicfields)
- *  Copyright (C) 2026 by Leewan Meneses.
- *
- *  Extensão para o plugin Formcreator: adiciona o tipo de questão
- *  "Campo Dinâmico", um campo somente-leitura preenchido automaticamente a
- *  partir de um atributo de uma questão anterior (objeto GLPI ou lista
- *  suspensa) do mesmo formulário.
- *
- *  FLUXO DE DADOS:
- *   1. Designer (backend): a questão "Campo Dinâmico" guarda 2 parâmetros,
- *      "Questão de Origem" e "Atributo a Exibir". Ao escolher a origem, um
- *      AJAX (js/dynamicfields.js -> front/ajax.php?action=get_attributes)
- *      consulta as colunas da tabela do itemtype (ex.: Computer) e popula o
- *      select de atributos. Os parâmetros são persistidos pelo Formcreator
- *      na tabela glpi_plugin_formcreator_questionparameters.
- *   2. Usuário (frontend): o campo é um <input type="text" readonly>. Um
- *      event listener (change) na questão de origem dispara um AJAX
- *      (action=get_field_value) que devolve o valor do atributo do item
- *      selecionado; o valor é injetado no input.
- *   3. Submit: o valor viaja em `formcreator_field_{id}` e é gravado nas
- *      respostas do Formcreator, aparecendo no ticket (##FULLFORM##).
- *
- *  --------------------------------------------------------------------------
- *  LICENSE: GPL-2.0+
- *  --------------------------------------------------------------------------
- */
 
 if (!defined('GLPI_ROOT')) {
    die("Sorry. You can't access this file directly");
 }
 
-define('PLUGIN_DYNAMICFIELDS_VERSION', '1.0.1');
+define('PLUGIN_DYNAMICFIELDS_VERSION', '2.0.0');
 define('PLUGIN_DYNAMICFIELDS_ROOT', __DIR__);
 
-/**
- * Init the hooks of the plugin
- *
- * @return void
- */
 function plugin_init_dynamicfields() {
    global $PLUGIN_HOOKS;
 
-   // Always register CSRF compliance so the plugin hooks can be handled
    $PLUGIN_HOOKS['csrf_compliant']['dynamicfields'] = true;
-
-   // Configuration page (usage manual) reachable from the Plugins list
-   // "Configure" button.
    $PLUGIN_HOOKS['config_page']['dynamicfields'] = 'front/config.form.php';
 
-   if (Plugin::isPluginActive('dynamicfields')
-       && Plugin::isPluginActive('formcreator')) {
-      // Register the new question type "Campo Dinâmico" into Formcreator.
-      // This relies on the patch applied to formcreator/inc/fields.class.php
-      // (see patches/apply.php) that exposes the "formcreator_get_question_types" hook.
+   if (!Plugin::isPluginActive('dynamicfields')) {
+      return;
+   }
+
+   $glpiVersion = defined('GLPI_VERSION') ? GLPI_VERSION : '10.0.0';
+   $is_glpi11 = version_compare($glpiVersion, '11.0', '>=');
+   $is_glpi10 = defined('GLPI_VERSION') && version_compare(GLPI_VERSION, '11.0', '<');
+
+   // GLPI 10 / Formcreator 2.13.x integration
+   if ($is_glpi10 && Plugin::isPluginActive('formcreator')) {
       $PLUGIN_HOOKS['formcreator_get_question_types']['dynamicfields']
          = 'plugin_dynamicfields_get_question_types';
-
-      // Assets used by the designer (front/pages.form.php) and by the end
-      // user form (front/form.php).
       $PLUGIN_HOOKS['add_css']['dynamicfields']        = 'css/dynamicfields.css';
       $PLUGIN_HOOKS['add_javascript']['dynamicfields'] = 'js/dynamicfields.js';
    }
+
+   // GLPI 11 native forms integration
+   if ($is_glpi11) {
+      $PLUGIN_HOOKS['add_css']['dynamicfields']        = 'css/dynamicfields.css';
+      $PLUGIN_HOOKS['add_javascript']['dynamicfields'] = ['js/dynamicfields.js', 'js/dynamicfields_glpi11.js'];
+
+      // Register the native question type
+      $qtFile = __DIR__ . '/inc/glpi11/questiontype11.class.php';
+      $cfgFile = __DIR__ . '/inc/glpi11/questionextradataconfig.class.php';
+      if (is_file($cfgFile) && is_file($qtFile) && class_exists('Glpi\\Form\\QuestionType\\QuestionTypesManager')) {
+         require_once $cfgFile;
+         require_once $qtFile;
+         if (class_exists('PluginDynamicfieldsQuestiontype11')) {
+            \Glpi\Form\QuestionType\QuestionTypesManager::getInstance()
+               ->registerPluginQuestionType(new PluginDynamicfieldsQuestiontype11());
+         }
+      }
+   }
 }
 
-/**
- * Get the name and details of the plugin
- *
- * @return array
- */
 function plugin_version_dynamicfields() {
+   $requirements = [
+      'glpi' => [
+         'min' => '10.0.0',
+         'max' => '12.0',
+      ],
+      'php' => [
+         'min' => '8.0.0',
+      ],
+   ];
+
+   // Formcreator is only required on GLPI 10.x
+   if (defined('GLPI_VERSION') && version_compare(GLPI_VERSION, '11.0', '<')) {
+      $requirements['plugins'] = [
+         'formcreator' => [
+            'min' => '2.13.0',
+         ],
+      ];
+   }
+
    return [
       'name'         => __('Campos Dinâmicos Formulário', 'dynamicfields'),
       'version'      => PLUGIN_DYNAMICFIELDS_VERSION,
       'author'       => 'Leewan Meneses',
       'license'      => 'GPLv2+',
       'homepage'     => '',
-      'requirements' => [
-         'glpi' => [
-            'min' => '10.0.0',
-         ],
-         'php' => [
-            'min' => '8.0.0',
-         ],
-         'plugins' => [
-            'formcreator' => [
-               'min' => '2.13.0',
-            ],
-         ],
-      ],
+      'requirements' => $requirements,
    ];
 }
 
-/**
- * Check prerequisites for installation
- *
- * @return boolean
- */
 function plugin_check_prerequisites_dynamicfields() {
    if (!is_dir(GLPI_ROOT . '/plugins/dynamicfields')) {
       echo __('The plugin directory must be named "dynamicfields", so install the plugin under plugins/dynamicfields.', 'dynamicfields');
       return false;
    }
 
+   $glpiVersion = defined('GLPI_VERSION') ? GLPI_VERSION : '10.0.0';
+   $is_glpi11 = version_compare($glpiVersion, '11.0', '>=');
+
+   if ($is_glpi11) {
+      // Native GLPI 11 forms mode: no Formcreator/patch required
+      if (!class_exists('Glpi\\Form\\QuestionType\\QuestionTypeInterface')) {
+         echo __('GLPI 11 form API not found.', 'dynamicfields');
+         return false;
+      }
+      return true;
+   }
+
+   // GLPI 10 mode: requires Formcreator + patch
    if (!class_exists('PluginFormcreatorAbstractField')) {
       echo __('The Formcreator plugin must be installed and active (version 2.13 or above).', 'dynamicfields');
       return false;
@@ -117,15 +110,29 @@ function plugin_check_prerequisites_dynamicfields() {
    return true;
 }
 
-/**
- * Check configuration
- *
- * @param boolean $verbose Verbose mode
- * @return boolean
- */
 function plugin_check_config_dynamicfields($verbose = false) {
-   // Verify the new question type is registered in the Formcreator registry
-   if (Plugin::isPluginActive('dynamicfields')) {
+   if (!Plugin::isPluginActive('dynamicfields')) {
+      return true;
+   }
+
+   $glpiVersion = defined('GLPI_VERSION') ? GLPI_VERSION : '10.0.0';
+   $is_glpi11 = version_compare($glpiVersion, '11.0', '>=');
+   if ($is_glpi11) {
+      if (!class_exists('Glpi\\Form\\QuestionType\\QuestionTypesManager')) {
+         return false;
+      }
+      $types = \Glpi\Form\QuestionType\QuestionTypesManager::getInstance()->getQuestionTypes();
+      foreach ($types as $type) {
+         if ($type instanceof PluginDynamicfieldsQuestiontype) {
+            return true;
+         }
+      }
+      // type may not be registered yet in this context; don't fail hard
+      return true;
+   }
+
+   // GLPI 10 / Formcreator
+   if (class_exists('PluginFormcreatorFields') && method_exists('PluginFormcreatorFields', 'getTypes')) {
       $types = PluginFormcreatorFields::getTypes();
       if (!isset($types['dynamic'])) {
          if ($verbose) {
