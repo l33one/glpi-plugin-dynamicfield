@@ -365,27 +365,31 @@ class PluginDynamicfieldsHelper extends CommonDBTM
    public static function getAjaxUrl(): string {
       global $CFG_GLPI;
 
-      $url = ($CFG_GLPI['root_doc'] ?? '') . '/plugins/dynamicfields/front/ajax.php';
+      return ($CFG_GLPI['root_doc'] ?? '') . '/plugins/dynamicfields/front/ajax.php';
+   }
 
-      // Carry the CSRF token in the query string so the designer/end-user AJAX
-      // calls (front/ajax.php) can always be validated.
-      //  - GLPI 11 stores the current token in $_SESSION['_glpi_csrf_token']
-      //    and Html::checkAjaxInput() accepts it from the request.
-      //  - GLPI 10 keeps its tokens in $_SESSION['glpicsrftokens'] (map of
-      //    token => expiry) and does not attach them to AJAX GET requests;
-      //    reuse the most recent valid token without consuming it.
-      $token = '';
+   /**
+    * Current CSRF token for AJAX requests (sent via header, not URL).
+    *
+    * @return string
+    */
+   public static function getCsrfToken(): string {
+      if (method_exists('Session', 'getNewCSRFToken')) {
+         try {
+            $token = Session::getNewCSRFToken(false);
+            if (is_string($token) && $token !== '') {
+               return $token;
+            }
+         } catch (\Throwable $e) {
+            // fall through
+         }
+      }
       if (isset($_SESSION['_glpi_csrf_token']) && !empty($_SESSION['_glpi_csrf_token'])) {
-         $token = $_SESSION['_glpi_csrf_token'];
-      } else if (isset($_SESSION['glpicsrftokens']) && is_array($_SESSION['glpicsrftokens']) && count($_SESSION['glpicsrftokens']) > 0) {
-         $token = (string)array_key_last($_SESSION['glpicsrftokens']);
+         return (string)$_SESSION['_glpi_csrf_token'];
       }
-
-      if ($token !== '') {
-         $separator = (strpos($url, '?') === false) ? '?' : '&';
-         $url .= $separator . '_glpi_csrf_token=' . rawurlencode($token);
+      if (isset($_SESSION['glpicsrftokens']) && is_array($_SESSION['glpicsrftokens']) && !empty($_SESSION['glpicsrftokens'])) {
+         return (string)array_key_last($_SESSION['glpicsrftokens']);
       }
-
-      return $url;
+      return '';
    }
 }

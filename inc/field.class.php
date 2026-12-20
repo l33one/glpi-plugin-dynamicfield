@@ -120,6 +120,7 @@ extends PluginFormcreatorAbstractField
          'data-source-question' => (string)$sourceQuestionId,
          'data-attribute'      => $attribute,
          'data-ajax-url'       => PluginDynamicfieldsHelper::getAjaxUrl(),
+         'data-csrf-token'     => PluginDynamicfieldsHelper::getCsrfToken(),
       ]);
       if ($sourceQuestionId > 0 && $attribute !== '') {
          $html .= Html::scriptBlock("$(function() {

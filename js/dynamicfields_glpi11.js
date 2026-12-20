@@ -1,6 +1,29 @@
 (function () {
   'use strict';
 
+  function getCsrfToken(root) {
+    if (root && root.dataset && root.dataset.csrfToken) return root.dataset.csrfToken;
+    var meta = document.querySelector('meta[property="glpi:csrf_token"], meta[name="glpi:csrf_token"]');
+    if (meta && meta.content) return meta.content;
+    var input = document.querySelector('input[name="_glpi_csrf_token"]');
+    if (input && input.value) return input.value;
+    return '';
+  }
+
+  function fetchJson(url, root) {
+    var headers = {};
+    var token = getCsrfToken(root);
+    if (token) {
+      headers['X-Glpi-Csrf-Token'] = token;
+    }
+    return fetch(url, {credentials: 'same-origin', headers: headers}).then(function (res) {
+      if (!res.ok) {
+        throw new Error('HTTP ' + res.status);
+      }
+      return res.json();
+    });
+  }
+
   function getSourceValue(sourceQuestionId) {
     // GLPI 11 native forms: inputs named answers_<id> or answers_<id>[items_id]
     var direct = document.querySelector('[name="answers_' + sourceQuestionId + '"]');
@@ -51,11 +74,10 @@
     var questionId = root.dataset.questionId || '0';
     var placeholder = source.options.length > 0 ? source.options[0].textContent : 'Select a question...';
     try {
-      var url = ajaxUrl + '&action=get_source_questions_glpi11'
+      var url = ajaxUrl + '?action=get_source_questions_glpi11'
         + '&form_id=' + encodeURIComponent(formId)
         + '&question_id=' + encodeURIComponent(questionId);
-      var res = await fetch(url, {credentials: 'same-origin'});
-      var data = await res.json();
+      var data = await fetchJson(url, root);
       fillOptions(source, placeholder, data.questions || []);
     } catch (e) {
     }
@@ -71,9 +93,8 @@
     }
     attr.innerHTML = '<option value="">...</option>';
     try {
-      var url = ajaxUrl + '&action=get_attributes_glpi11&source_question_id=' + encodeURIComponent(source.value);
-      var res = await fetch(url, {credentials: 'same-origin'});
-      var data = await res.json();
+      var url = ajaxUrl + '?action=get_attributes_glpi11&source_question_id=' + encodeURIComponent(source.value);
+      var data = await fetchJson(url, root);
       fillOptions(attr, placeholder, data.attributes || []);
     } catch (e) {
       fillOptions(attr, placeholder, []);
@@ -117,11 +138,10 @@
         return;
       }
       try {
-        var url = ajaxUrl + '&action=get_field_value_glpi11&source_question_id=' + encodeURIComponent(sourceQuestionId)
+        var url = ajaxUrl + '?action=get_field_value_glpi11&source_question_id=' + encodeURIComponent(sourceQuestionId)
           + '&items_id=' + encodeURIComponent(itemsId)
           + '&attribute=' + encodeURIComponent(attribute);
-        var res = await fetch(url, {credentials: 'same-origin'});
-        var data = await res.json();
+        var data = await fetchJson(url, container);
         input.value = (data && data.value) ? data.value : '';
       } catch (e) {
         input.value = '';

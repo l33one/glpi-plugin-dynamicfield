@@ -10,11 +10,12 @@
  *     parameter dropdown, based on the selected source question.
  *   - get_field_value (end user)   -> JSON {value, display} with the value
  *     of the chosen attribute for the item selected in the source question.
+ *   - get_source_questions_glpi11 / get_attributes_glpi11 / get_field_value_glpi11
+ *     (GLPI 11 native forms)
  *
- *  Both actions require an authenticated session. CSRF protection:
- *   - GLPI 11 ships Html::checkAjaxInput();
- *   - GLPI 10 has no equivalent, so we validate the token manually (header
- *     X-Glpi-Csrf-Token or _glpi_csrf_token request param) whenever present.
+ *  All actions require an authenticated session and a valid CSRF token.
+ *  The token is accepted via X-Glpi-Csrf-Token header or _glpi_csrf_token
+ *  request param and is validated without being consumed.
  *  -------------------------------------------------------------------------
  *  LICENSE: GPL-2.0+
  *  -------------------------------------------------------------------------
@@ -24,12 +25,15 @@ include('../../../inc/includes.php');
 
 Session::checkLoginUser();
 
-// CSRF check: validate a supplied token without consuming it, so repeated
-// calls from the same rendered page keep working. Requests without a token
-// remain accepted for compatibility with legacy GLPI 10 AJAX calls.
+header('Cache-Control: no-store, no-cache, must-revalidate');
+header('Pragma: no-cache');
+header('X-Content-Type-Options: nosniff');
+
 $provided_token = $_SERVER['HTTP_X_GLPI_CSRF_TOKEN'] ?? ($_REQUEST['_glpi_csrf_token'] ?? null);
-if ($provided_token !== null && !Session::validateCSRF(['_glpi_csrf_token' => $provided_token], true)) {
+if ($provided_token === null || $provided_token === '' || !Session::validateCSRF(['_glpi_csrf_token' => $provided_token], true)) {
    http_response_code(403);
+   header('Content-Type: application/json; charset=UTF-8');
+   echo json_encode(['error' => 'invalid_csrf']);
    exit;
 }
 

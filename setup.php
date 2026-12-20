@@ -119,16 +119,21 @@ function plugin_check_config_dynamicfields($verbose = false) {
    $is_glpi11 = version_compare($glpiVersion, '11.0', '>=');
    if ($is_glpi11) {
       if (!class_exists('Glpi\\Form\\QuestionType\\QuestionTypesManager')) {
+         if ($verbose) {
+            echo __('GLPI 11 form API not found.', 'dynamicfields');
+         }
          return false;
       }
       $types = \Glpi\Form\QuestionType\QuestionTypesManager::getInstance()->getQuestionTypes();
       foreach ($types as $type) {
-         if ($type instanceof PluginDynamicfieldsQuestiontype) {
+         if ($type instanceof PluginDynamicfieldsQuestiontype11) {
             return true;
          }
       }
-      // type may not be registered yet in this context; don't fail hard
-      return true;
+      if ($verbose) {
+         echo __('The question type "Campo Dinâmico" is not registered.', 'dynamicfields');
+      }
+      return false;
    }
 
    // GLPI 10 / Formcreator

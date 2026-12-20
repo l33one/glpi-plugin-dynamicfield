@@ -22,6 +22,20 @@
 (function ($) {
    'use strict';
 
+   function getCsrfToken($context) {
+      var token = '';
+      if ($context && $context.length) {
+         token = $context.closest('[data-csrf-token]').data('csrf-token') || '';
+      }
+      if (!token) {
+         token = $('meta[property="glpi:csrf_token"]').attr('content')
+            || $('meta[name="glpi:csrf_token"]').attr('content')
+            || $('input[name="_glpi_csrf_token"]').first().val()
+            || '';
+      }
+      return token;
+   }
+
    /**
     * Designer: source question changed. Refresh the attribute dropdown.
     *
@@ -71,6 +85,12 @@
             fieldtype: fieldtype
          },
          dataType: 'html',
+         beforeSend: function (xhr) {
+            var token = getCsrfToken($wrapper);
+            if (token) {
+               xhr.setRequestHeader('X-Glpi-Csrf-Token', token);
+            }
+         },
          success: function (html) {
             $container.replaceWith(html);
          },
@@ -160,6 +180,12 @@
                attribute: attribute
             },
             dataType: 'json',
+            beforeSend: function (xhr) {
+               var token = $input.data('csrf-token') || getCsrfToken($input);
+               if (token) {
+                  xhr.setRequestHeader('X-Glpi-Csrf-Token', token);
+               }
+            },
             success: function (response) {
                $input.val((response && response.value) ? response.value : '');
             },

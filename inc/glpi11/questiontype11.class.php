@@ -96,6 +96,7 @@ class PluginDynamicfieldsQuestiontype11 extends AbstractQuestionType
          'source_questions'   => $sourceQuestions,
          'attributes'         => $attributes,
          'ajax_url'           => PluginDynamicfieldsHelper::getAjaxUrl(),
+         'csrf_token'         => PluginDynamicfieldsHelper::getCsrfToken(),
       ]);
    }
 
@@ -120,6 +121,7 @@ class PluginDynamicfieldsQuestiontype11 extends AbstractQuestionType
          'source_question_id' => $sourceId,
          'attribute'          => $attribute,
          'ajax_url'           => PluginDynamicfieldsHelper::getAjaxUrl(),
+         'csrf_token'         => PluginDynamicfieldsHelper::getCsrfToken(),
       ]);
    }
 

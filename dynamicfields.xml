@@ -6,12 +6,12 @@
    <logo>https://raw.githubusercontent.com/l33one/glpi-plugin-dynamicfield/master/public/templates/config/images/hero-diagram.png</logo>
    <description>
       <short>
-         <en>Dynamic field question type for GLPI Formcreator</en>
-         <pt_BR>Tipo de questão "Campo Dinâmico" para o GLPI Formcreator</pt_BR>
+         <en>Dynamic field question type for GLPI (Formcreator on GLPI 10, native forms on GLPI 11)</en>
+         <pt_BR>Tipo de questão "Campo Dinâmico" para GLPI (Formcreator no GLPI 10, formulários nativos no GLPI 11)</pt_BR>
       </short>
       <long>
-         <en>Extension for the GLPI Formcreator plugin: adds the "Dynamic Field" question type, a read-only field automatically filled in real time from an attribute of a previous question (GLPI object or dropdown) in the same form.</en>
-         <pt_BR>Extensão para o plugin GLPI Formcreator: adiciona o tipo de questão "Campo Dinâmico", um campo somente-leitura preenchido automaticamente em tempo real a partir de um atributo de uma questão anterior (objeto GLPI ou lista suspensa) do mesmo formulário.</pt_BR>
+         <en>Adds the "Dynamic Field" question type: a read-only field automatically filled in real time from an attribute of a previous item/dropdown question in the same form. Supports Formcreator (GLPI 10) and native forms (GLPI 11).</en>
+         <pt_BR>Adiciona o tipo de questão "Campo Dinâmico": campo somente-leitura preenchido automaticamente em tempo real a partir de um atributo de uma questão anterior (objeto GLPI ou lista suspensa) do mesmo formulário. Suporta Formcreator (GLPI 10) e formulários nativos (GLPI 11).</pt_BR>
       </long>
    </description>
    <homepage>https://github.com/l33one/glpi-plugin-dynamicfield</homepage>
@@ -23,6 +23,12 @@
       <author>Leewan Meneses</author>
    </authors>
    <versions>
+      <version>
+         <num>2.0.0</num>
+         <compatibility>~10.0.0</compatibility>
+         <compatibility>~11.0.0</compatibility>
+         <download_url>https://github.com/l33one/glpi-plugin-dynamicfield/releases/download/2.0.0/dynamicfields-2.0.0.tar.gz</download_url>
+      </version>
       <version>
          <num>1.0.1</num>
          <compatibility>~10.0.0</compatibility>

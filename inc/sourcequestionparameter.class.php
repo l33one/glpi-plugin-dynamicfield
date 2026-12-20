@@ -70,6 +70,7 @@ extends PluginFormcreatorAbstractQuestionParameter
             'label'       => __('Source question', 'dynamicfields'),
             'question_id' => $question->getID(),
             'ajax_url'    => PluginDynamicfieldsHelper::getAjaxUrl(),
+            'csrf_token'  => PluginDynamicfieldsHelper::getCsrfToken(),
          ]
       );
       return $out;

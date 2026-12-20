@@ -1,13 +1,16 @@
 # Campos Dinâmicos Formulário (dynamicfields)
 
-Extensão para o plugin **GLPI Formcreator** que adiciona o tipo de questão **"Campo Dinâmico"** (`dynamic`): um campo **somente-leitura** preenchido automaticamente a partir de um **atributo de uma questão anterior** do mesmo formulário.
+Plugin GLPI que adiciona o tipo de questão **"Campo Dinâmico"** (`dynamic`): um campo **somente-leitura** preenchido automaticamente a partir de um **atributo de uma questão anterior** do mesmo formulário.
 
-> **Exemplo de uso:** um formulário de abertura de chamado pede "Computador" (questão *Objeto do GLPI*). Ao lado, o *Campo Dinâmico* exibe automaticamente a **localização** ou o **número de série** do computador escolhido — sem o usuário precisar digitar nada.
+> **Exemplo de uso:** um formulário pede "Computador" (questão *Objeto do GLPI* / item). O *Campo Dinâmico* exibe automaticamente a **localização** ou o **número de série** do item escolhido.
+
+| Modo | GLPI | Dependência |
+|---|---|---|
+| Formcreator | 10.0.x | Formcreator **2.13.x** + patch `formcreator_get_question_types` |
+| Nativo | 11.0.x | Formulários nativos do GLPI (sem Formcreator) |
 
 | | |
 |---|---|
-| **GLPI** | 10.0+ (testado em 10.0.x) — compatibilidade básica com 11.0 |
-| **Formcreator** | 2.13.x |
 | **PHP** | 8.0+ |
 | **Licença** | GPL-2.0-or-later |
 

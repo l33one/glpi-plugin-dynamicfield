@@ -5,6 +5,7 @@
    class="d-flex gap-2 plugin-dynamicfields-admin"
    id="df-admin-{{ rand }}"
    data-ajax-url="{{ ajax_url }}"
+   data-csrf-token="{{ csrf_token }}"
    data-question-id="{{ question ? question.id : 0 }}"
 >
    <div class="flex-grow-1">
