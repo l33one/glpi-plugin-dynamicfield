@@ -182,6 +182,252 @@ class PluginDynamicfieldsHelper extends CommonDBTM
     * @param string $itemtype
     * @return array attribute => human readable label
     */
+   /**
+    * @return array{source_question_id:int,attribute:string,itemtype:string}
+    */
+   public static function getGlpi11DynamicConfigFromQuestion($question): array {
+      $raw = $question->fields['extra_data'] ?? '{}';
+      $decoded = is_string($raw) ? json_decode($raw, true) : $raw;
+      $sourceId = is_array($decoded) ? (int)($decoded['source_question_id'] ?? 0) : 0;
+      $attribute = is_array($decoded) ? strtolower(trim((string)($decoded['attribute'] ?? ''))) : '';
+      $itemtype = '';
+      if ($sourceId > 0) {
+         $source = new \Glpi\Form\Question();
+         if ($source->getFromDB($sourceId)) {
+            $sourceRaw = $source->fields['extra_data'] ?? '{}';
+            $sourceExtra = is_string($sourceRaw) ? json_decode($sourceRaw, true) : $sourceRaw;
+            if (is_array($sourceExtra) && !empty($sourceExtra['itemtype'])) {
+               $itemtype = (string)$sourceExtra['itemtype'];
+            }
+         }
+      }
+      return ['source_question_id' => $sourceId, 'attribute' => $attribute, 'itemtype' => $itemtype];
+   }
+
+   public static function isAllowedDynamicAttribute(string $itemtype, string $attribute): bool {
+      $attribute = strtolower(trim($attribute));
+      if ($attribute === '' || !preg_match('/^[a-z0-9_]+$/', $attribute)) {
+         return false;
+      }
+      $attrs = self::getAttributesForItemtype($itemtype);
+      return array_key_exists($attribute, $attrs) || in_array($attribute, ['name', 'completename'], true);
+   }
+
+   public static function getGlpi11QuestionFormId($question): int {
+      $sectionId = (int)($question->fields['forms_sections_id'] ?? 0);
+      if ($sectionId <= 0) {
+         return 0;
+      }
+      $section = new \Glpi\Form\Section();
+      if (!$section->getFromDB($sectionId)) {
+         return 0;
+      }
+      return (int)($section->fields['forms_forms_id'] ?? 0);
+   }
+
+   public static function getFormcreatorQuestionFormId(PluginFormcreatorQuestion $question): int {
+      $section = new PluginFormcreatorSection();
+      if (!$section->getFromDB((int)($question->fields['plugin_formcreator_sections_id'] ?? 0))) {
+         return 0;
+      }
+      return (int)($section->fields['plugin_formcreator_forms_id'] ?? 0);
+   }
+
+   public static function isFormcreatorSourceQuestionCompatible(PluginFormcreatorQuestion $source, int $formId, int $currentQuestionId = 0): bool {
+      if ($source->isNewItem() || $formId <= 0) {
+         return false;
+      }
+      if (self::getFormcreatorQuestionFormId($source) !== $formId) {
+         return false;
+      }
+      if (!in_array($source->fields['fieldtype'] ?? '', self::SOURCE_FIELDTYPES, true)) {
+         return false;
+      }
+      $itemtype = self::getItemtypeForQuestion($source);
+      if ($itemtype === '' || !class_exists($itemtype) || !is_subclass_of($itemtype, CommonDBTM::class)) {
+         return false;
+      }
+      if ($currentQuestionId > 0) {
+         $current = new PluginFormcreatorQuestion();
+         if (!$current->getFromDB($currentQuestionId)) {
+            return false;
+         }
+         if ((int)$source->getID() === $currentQuestionId) {
+            return false;
+         }
+         if (self::getFormcreatorQuestionFormId($current) !== $formId) {
+            return false;
+         }
+         $srcSec = new PluginFormcreatorSection();
+         $curSec = new PluginFormcreatorSection();
+         if ($srcSec->getFromDB((int)$source->fields['plugin_formcreator_sections_id']) && $curSec->getFromDB((int)$current->fields['plugin_formcreator_sections_id'])) {
+            $srcPos = [(int)($srcSec->fields['order'] ?? 0), (int)($source->fields['row'] ?? 0), (int)($source->fields['col'] ?? 0), (int)$source->getID()];
+            $curPos = [(int)($curSec->fields['order'] ?? 0), (int)($current->fields['row'] ?? 0), (int)($current->fields['col'] ?? 0), (int)$current->getID()];
+            if ($srcPos >= $curPos) {
+               return false;
+            }
+         }
+      }
+      return true;
+   }
+
+   public static function canViewFormcreatorFormByQuestion(PluginFormcreatorQuestion $question): bool {
+      $formId = self::getFormcreatorQuestionFormId($question);
+      if ($formId <= 0) {
+         return false;
+      }
+      $form = new PluginFormcreatorForm();
+      if (!$form->getFromDB($formId)) {
+         return false;
+      }
+      return $form->canViewItem();
+   }
+
+   public static function isGlpi11SourceQuestionCompatible($source, int $formId, int $currentQuestionId = 0): bool {
+      if ($source->isNewItem() || $formId <= 0) {
+         return false;
+      }
+      $sourceFormId = self::getGlpi11QuestionFormId($source);
+      if ($sourceFormId !== $formId) {
+         return false;
+      }
+      $type = (string)($source->fields['type'] ?? '');
+      if ($type === '' || (!is_a($type, \Glpi\Form\QuestionType\QuestionTypeItem::class, true) && !is_a($type, \Glpi\Form\QuestionType\QuestionTypeItemDropdown::class, true))) {
+         return false;
+      }
+      $raw = $source->fields['extra_data'] ?? '{}';
+      $extra = is_string($raw) ? json_decode($raw, true) : $raw;
+      $itemtype = is_array($extra) ? (string)($extra['itemtype'] ?? '') : '';
+      if ($itemtype === '' || !class_exists($itemtype) || !is_subclass_of($itemtype, CommonDBTM::class)) {
+         return false;
+      }
+      if ($currentQuestionId > 0) {
+         $current = new \Glpi\Form\Question();
+         if ($current->getFromDB($currentQuestionId)) {
+            $currentSection = (int)($current->fields['forms_sections_id'] ?? 0);
+            $sourceSection = (int)($source->fields['forms_sections_id'] ?? 0);
+            $currentRank = (int)($current->fields['vertical_rank'] ?? 0);
+            $sourceRank = (int)($source->fields['vertical_rank'] ?? 0);
+            $sourceId = (int)$source->getID();
+            if ($sourceId === $currentQuestionId) {
+               return false;
+            }
+            // same section: source must come before current; different sections: accept any previous section by order
+            if ($currentSection === $sourceSection && $sourceRank >= $currentRank) {
+               return false;
+            }
+            if ($currentSection !== $sourceSection) {
+               $sec = new \Glpi\Form\Section();
+               if ($sec->getFromDB($currentSection) && $sec2 = new \Glpi\Form\Section()) {
+                  if ($sec2->getFromDB($sourceSection)) {
+                     $curOrder = (int)($sec->fields['rank'] ?? 0);
+                     $srcOrder = (int)($sec2->fields['rank'] ?? 0);
+                     if ($srcOrder > $curOrder) {
+                        return false;
+                     }
+                     if ($srcOrder === $curOrder && $sourceSection !== $currentSection) {
+                        // ambiguous; reject
+                        return false;
+                     }
+                  }
+               }
+            }
+         }
+      }
+      return true;
+   }
+
+   public static function canViewGlpi11FormByQuestion($question): bool {
+      $formId = self::getGlpi11QuestionFormId($question);
+      if ($formId <= 0) {
+         return false;
+      }
+      $form = new \Glpi\Form\Form();
+      if (!$form->getFromDB($formId)) {
+         return false;
+      }
+      return $form->canViewItem();
+   }
+
+   public static function canUpdateGlpi11FormByQuestion($question): bool {
+      $formId = self::getGlpi11QuestionFormId($question);
+      if ($formId <= 0) {
+         return false;
+      }
+      $form = new \Glpi\Form\Form();
+      if (!$form->getFromDB($formId)) {
+         return false;
+      }
+      return $form->can($formId, UPDATE);
+   }
+
+   public static function canAnswerGlpi11FormByQuestion($question): bool {
+      $formId = self::getGlpi11QuestionFormId($question);
+      if ($formId <= 0) {
+         return false;
+      }
+      $form = new \Glpi\Form\Form();
+      if (!$form->getFromDB($formId)) {
+         return false;
+      }
+      $params = new \Glpi\Form\AccessControl\FormAccessParameters(
+         session_info: method_exists('Session', 'getCurrentSessionInfo') ? \Session::getCurrentSessionInfo() : null,
+         url_parameters: $_GET
+      );
+      return \Glpi\Form\AccessControl\FormAccessControlManager::getInstance()->canAnswerForm($form, $params);
+   }
+
+   public static function resolveGlpi11ValueFromAnswers($question, array $answers = []): array {
+      $config = self::getGlpi11DynamicConfigFromQuestion($question);
+      $sourceId = (int)$config['source_question_id'];
+      $attribute = strtolower(trim((string)$config['attribute']));
+      $empty = ['value' => '', 'display' => ''];
+      if ($sourceId <= 0 || $attribute === '') {
+         return $empty;
+      }
+      $source = new \Glpi\Form\Question();
+      if (!$source->getFromDB($sourceId)) {
+         return $empty;
+      }
+      $formId = self::getGlpi11QuestionFormId($question);
+      if (!self::isGlpi11SourceQuestionCompatible($source, $formId, (int)$question->getID())) {
+         return $empty;
+      }
+      $sourceRaw = $source->fields['extra_data'] ?? '{}';
+      $sourceExtra = is_string($sourceRaw) ? json_decode($sourceRaw, true) : $sourceRaw;
+      $itemtype = is_array($sourceExtra) ? (string)($sourceExtra['itemtype'] ?? '') : '';
+      if (!self::isAllowedDynamicAttribute($itemtype, $attribute)) {
+         return $empty;
+      }
+      $itemsId = self::extractItemsIdFromAnswer($answers[$sourceId] ?? $answers[(string)$sourceId] ?? null);
+      if ($itemsId <= 0) {
+         return $empty;
+      }
+      return self::resolveAttributeValue($itemtype, $itemsId, $attribute);
+   }
+
+   public static function extractItemsIdFromAnswer(mixed $answer): int {
+      if (is_array($answer)) {
+         if (isset($answer['item_id'])) {
+            return (int)$answer['item_id'];
+         }
+         if (isset($answer['items_id'])) {
+            return (int)$answer['items_id'];
+         }
+         if (isset($answer['id'])) {
+            return (int)$answer['id'];
+         }
+         if (isset($answer['value'])) {
+            return self::extractItemsIdFromAnswer($answer['value']);
+         }
+         return 0;
+      }
+      if (is_numeric($answer)) {
+         return (int)$answer;
+      }
+      return 0;
+   }
+
    public static function getAttributesForItemtype(string $itemtype): array {
       global $DB;
 

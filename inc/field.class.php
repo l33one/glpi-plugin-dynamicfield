@@ -169,14 +169,30 @@ extends PluginFormcreatorAbstractField
 
    public function parseAnswerValues($input, $nonDestructive = false): bool {
       $key = 'formcreator_field_' . $this->question->getID();
-      if (!isset($input[$key])) {
-         return false;
+      $parameters = $this->getParameters();
+      $sourceQuestionId = (int)($parameters['source_question']->fields['values'] ?? 0);
+      $attribute        = strtolower(trim((string)($parameters['attribute']->fields['values'] ?? '')));
+      $expected = '';
+
+      if ($sourceQuestionId > 0 && $attribute !== '') {
+         $source = new PluginFormcreatorQuestion();
+         if ($source->getFromDB($sourceQuestionId)) {
+            $formId = PluginDynamicfieldsHelper::getFormcreatorQuestionFormId($this->question);
+            if (PluginDynamicfieldsHelper::isFormcreatorSourceQuestionCompatible($source, $formId, (int)$this->question->getID())) {
+               $sourceKey = 'formcreator_field_' . $sourceQuestionId;
+               $itemsId = $input[$sourceKey] ?? null;
+               $itemtype = PluginDynamicfieldsHelper::getItemtypeForQuestion($source);
+               if (PluginDynamicfieldsHelper::isAllowedDynamicAttribute($itemtype, $attribute)) {
+                  $resolved = PluginDynamicfieldsHelper::resolveAttributeValue($itemtype, $itemsId, $attribute);
+                  $expected = (string)($resolved['value'] ?? '');
+               }
+            }
+         }
       }
-      if (!is_string($input[$key])) {
-         return false;
-      }
-      $this->value = Toolbox::stripslashes_deep($input[$key]);
-      return true;
+
+      // Server-computed value only (issue #1). Ignore spoofed client value.
+      $this->value = $expected;
+      return isset($input[$key]) || $expected !== '';
    }
 
    public function isValid(): bool {
@@ -210,7 +226,7 @@ extends PluginFormcreatorAbstractField
       $sourceQuestionId = is_array($rawSource) ? (int)($rawSource['values'] ?? 0) : (int)$rawSource;
 
       $rawAttribute = $input['_parameters'][$fieldType]['attribute'] ?? '';
-      $attribute = is_array($rawAttribute) ? (string)($rawAttribute['values'] ?? '') : (string)$rawAttribute;
+      $attribute = strtolower(trim(is_array($rawAttribute) ? (string)($rawAttribute['values'] ?? '') : (string)$rawAttribute));
 
       if ($sourceQuestionId <= 0) {
          Session::addMessageAfterRedirect(
@@ -230,7 +246,12 @@ extends PluginFormcreatorAbstractField
          );
          return [];
       }
-      if (!in_array($source->fields['fieldtype'], PluginDynamicfieldsHelper::SOURCE_FIELDTYPES)) {
+      $formId = PluginDynamicfieldsHelper::getFormcreatorQuestionFormId($this->question);
+      if ($formId <= 0) {
+         $formId = PluginDynamicfieldsHelper::getFormcreatorQuestionFormId($source);
+      }
+      $currentQuestionId = (int)($this->question->getID() ?? 0);
+      if (!PluginDynamicfieldsHelper::isFormcreatorSourceQuestionCompatible($source, $formId, $currentQuestionId)) {
          Session::addMessageAfterRedirect(
             __('Select a question of type "GLPI object" or "Dropdown" first.', 'dynamicfields'),
             false,
@@ -240,8 +261,7 @@ extends PluginFormcreatorAbstractField
       }
 
       $itemtype = PluginDynamicfieldsHelper::getItemtypeForQuestion($source);
-      $attributes = PluginDynamicfieldsHelper::getAttributesForItemtype($itemtype);
-      if ($attribute !== '' && !array_key_exists($attribute, $attributes)) {
+      if (!PluginDynamicfieldsHelper::isAllowedDynamicAttribute($itemtype, $attribute)) {
          Session::addMessageAfterRedirect(
             sprintf(__('The attribute "%s" is not valid for the selected source question.', 'dynamicfields'), $attribute),
             false,

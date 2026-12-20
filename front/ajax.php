@@ -74,10 +74,6 @@ switch ($action) {
  * designer changes the source question.
  */
 function getAttributes() {
-   if (!Session::haveRight('entity', UPDATE) && !Session::haveRight('plugin_formcreator_form', UPDATE)) {
-      Session::checkRight('entity', UPDATE);
-   }
-
    $sourceQuestionId = (int)($_REQUEST['source_question_id'] ?? 0);
    $questionId       = (int)($_REQUEST['question_id'] ?? 0);
    if ($sourceQuestionId <= 0) {
@@ -86,12 +82,29 @@ function getAttributes() {
    }
 
    $source = new PluginFormcreatorQuestion();
-   if (!$source->getFromDB($sourceQuestionId) || (method_exists($source, 'canViewItem') && !$source->canViewItem())) {
+   if (!$source->getFromDB($sourceQuestionId)) {
       http_response_code(404);
       exit;
    }
-   if (!in_array($source->fields['fieldtype'], PluginDynamicfieldsHelper::SOURCE_FIELDTYPES)) {
-      http_response_code(400);
+   $formId = PluginDynamicfieldsHelper::getFormcreatorQuestionFormId($source);
+   $form = new PluginFormcreatorForm();
+   if ($formId <= 0 || !$form->getFromDB($formId) || (! $form->canViewItem())) {
+      http_response_code(403);
+      exit;
+   }
+   if (method_exists($form, 'canUpdateItem') && !$form->canUpdateItem()) {
+      http_response_code(403);
+      exit;
+   }
+   if ($questionId > 0) {
+      $question = new PluginFormcreatorQuestion();
+      if (!$question->getFromDB($questionId) || PluginDynamicfieldsHelper::getFormcreatorQuestionFormId($question) !== $formId) {
+         http_response_code(404);
+         exit;
+      }
+   }
+   if (!PluginDynamicfieldsHelper::isFormcreatorSourceQuestionCompatible($source, $formId, $questionId)) {
+      http_response_code(403);
       exit;
    }
 
@@ -141,27 +154,57 @@ function getAttributes() {
  */
 function getFieldValue() {
    $sourceQuestionId = (int)($_REQUEST['source_question_id'] ?? 0);
+   $questionId       = (int)($_REQUEST['question_id'] ?? 0);
    $itemsId          = $_REQUEST['items_id'] ?? '';
    $attribute        = strtolower(trim((string)($_REQUEST['attribute'] ?? '')));
+   $result = ['value' => '', 'display' => ''];
 
-   if ($sourceQuestionId <= 0 || !preg_match('/^[a-z0-9_]+$/', $attribute)) {
+   if ($sourceQuestionId <= 0 || $attribute === '' || !preg_match('/^[a-z0-9_]+$/', $attribute)) {
       http_response_code(400);
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode($result);
       exit;
    }
 
-   $result = ['value' => '', 'display' => ''];
-
    $source = new PluginFormcreatorQuestion();
-   if ($source->getFromDB($sourceQuestionId) && (!method_exists($source, 'canViewItem') || $source->canViewItem())) {
-      if (in_array($source->fields['fieldtype'], PluginDynamicfieldsHelper::SOURCE_FIELDTYPES)) {
-         $itemtype = PluginDynamicfieldsHelper::getItemtypeForQuestion($source);
-         $attributes = PluginDynamicfieldsHelper::getAttributesForItemtype($itemtype);
-         if ($attribute !== '' && (array_key_exists($attribute, $attributes) || in_array($attribute, ['name', 'completename']))) {
-            $result = PluginDynamicfieldsHelper::resolveAttributeValue($itemtype, $itemsId, $attribute);
-         }
+   if (!$source->getFromDB($sourceQuestionId)) {
+      http_response_code(404);
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode($result);
+      exit;
+   }
+   $formId = PluginDynamicfieldsHelper::getFormcreatorQuestionFormId($source);
+   $form = new PluginFormcreatorForm();
+   if ($formId <= 0 || !$form->getFromDB($formId) || !$form->canViewItem()) {
+      http_response_code(403);
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode(['error' => 'forbidden']);
+      exit;
+   }
+   if ($questionId > 0) {
+      $question = new PluginFormcreatorQuestion();
+      if (!$question->getFromDB($questionId) || PluginDynamicfieldsHelper::getFormcreatorQuestionFormId($question) !== $formId) {
+         http_response_code(404);
+         header('Content-Type: application/json; charset=UTF-8');
+         echo json_encode($result);
+         exit;
       }
    }
+   if (!PluginDynamicfieldsHelper::isFormcreatorSourceQuestionCompatible($source, $formId, $questionId)) {
+      http_response_code(403);
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode(['error' => 'forbidden']);
+      exit;
+   }
+   $itemtype = PluginDynamicfieldsHelper::getItemtypeForQuestion($source);
+   if (!PluginDynamicfieldsHelper::isAllowedDynamicAttribute($itemtype, $attribute)) {
+      http_response_code(403);
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode(['error' => 'forbidden']);
+      exit;
+   }
 
+   $result = PluginDynamicfieldsHelper::resolveAttributeValue($itemtype, $itemsId, $attribute);
    header('Content-Type: application/json; charset=UTF-8');
    echo json_encode($result, JSON_UNESCAPED_UNICODE);
    exit;
@@ -174,8 +217,30 @@ function getSourceQuestionsGlpi11() {
    $formId     = (int)($_REQUEST['form_id'] ?? 0);
    $questionId = (int)($_REQUEST['question_id'] ?? 0);
    $out = ['questions' => []];
+   if ($formId <= 0) {
+      http_response_code(400);
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode($out);
+      exit;
+   }
+   $form = new \Glpi\Form\Form();
+   if (!$form->getFromDB($formId) || !$form->can($formId, UPDATE)) {
+      http_response_code(403);
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode(['error' => 'forbidden']);
+      exit;
+   }
+   if ($questionId > 0) {
+      $current = new \Glpi\Form\Question();
+      if (!$current->getFromDB($questionId) || PluginDynamicfieldsHelper::getGlpi11QuestionFormId($current) !== $formId) {
+         http_response_code(404);
+         header('Content-Type: application/json; charset=UTF-8');
+         echo json_encode($out);
+         exit;
+      }
+   }
 
-   if ($formId > 0 && class_exists('PluginDynamicfieldsQuestiontype11')) {
+   if (class_exists('PluginDynamicfieldsQuestiontype11')) {
       $questionType = new PluginDynamicfieldsQuestiontype11();
       foreach ($questionType->getSourceQuestionsForForm($formId, $questionId) as $id => $label) {
          $out['questions'][] = ['value' => $id, 'label' => $label];
@@ -192,16 +257,35 @@ function getSourceQuestionsGlpi11() {
  */
 function getAttributesGlpi11() {
    $sourceQuestionId = (int)($_REQUEST['source_question_id'] ?? 0);
+   $questionId = (int)($_REQUEST['question_id'] ?? 0);
    $out = ['attributes' => []];
    if ($sourceQuestionId <= 0) {
+      http_response_code(400);
       header('Content-Type: application/json; charset=UTF-8');
       echo json_encode($out);
       exit;
    }
    $q = new \Glpi\Form\Question();
    if (!$q->getFromDB($sourceQuestionId)) {
+      http_response_code(404);
       header('Content-Type: application/json; charset=UTF-8');
       echo json_encode($out);
+      exit;
+   }
+   $formId = PluginDynamicfieldsHelper::getGlpi11QuestionFormId($q);
+   if ($questionId > 0) {
+      $current = new \Glpi\Form\Question();
+      if (!$current->getFromDB($questionId) || PluginDynamicfieldsHelper::getGlpi11QuestionFormId($current) !== $formId) {
+         http_response_code(404);
+         header('Content-Type: application/json; charset=UTF-8');
+         echo json_encode($out);
+         exit;
+      }
+   }
+   if (!PluginDynamicfieldsHelper::canUpdateGlpi11FormByQuestion($q) || !PluginDynamicfieldsHelper::isGlpi11SourceQuestionCompatible($q, $formId, $questionId)) {
+      http_response_code(403);
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode(['error' => 'forbidden']);
       exit;
    }
    $raw = $q->fields['extra_data'] ?? '{}';
@@ -221,26 +305,60 @@ function getAttributesGlpi11() {
  */
 function getFieldValueGlpi11() {
    $sourceQuestionId = (int)($_REQUEST['source_question_id'] ?? 0);
+   $questionId       = (int)($_REQUEST['question_id'] ?? 0);
    $itemsId          = $_REQUEST['items_id'] ?? '';
    $attribute        = strtolower(trim((string)($_REQUEST['attribute'] ?? '')));
    $result = ['value' => '', 'display' => ''];
 
    if ($sourceQuestionId <= 0 || !preg_match('/^[a-z0-9_]+$/', $attribute)) {
+      http_response_code(400);
       header('Content-Type: application/json; charset=UTF-8');
       echo json_encode($result);
       exit;
    }
 
    $q = new \Glpi\Form\Question();
-   if ($q->getFromDB($sourceQuestionId)) {
-      $raw = $q->fields['extra_data'] ?? '{}';
-      $extra = is_string($raw) ? json_decode($raw, true) : $raw;
-      $itemtype = (is_array($extra) && !empty($extra['itemtype'])) ? (string)$extra['itemtype'] : '';
-      $attrs = PluginDynamicfieldsHelper::getAttributesForItemtype($itemtype);
-      if ($attribute !== '' && (array_key_exists($attribute, $attrs) || in_array($attribute, ['name', 'completename']))) {
-         $result = PluginDynamicfieldsHelper::resolveAttributeValue($itemtype, $itemsId, $attribute);
-      }
+   if (!$q->getFromDB($sourceQuestionId)) {
+      http_response_code(404);
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode($result);
+      exit;
    }
+   $formId = PluginDynamicfieldsHelper::getGlpi11QuestionFormId($q);
+   if ($questionId > 0) {
+      $current = new \Glpi\Form\Question();
+      if (!$current->getFromDB($questionId) || PluginDynamicfieldsHelper::getGlpi11QuestionFormId($current) !== $formId) {
+         http_response_code(404);
+         header('Content-Type: application/json; charset=UTF-8');
+         echo json_encode($result);
+         exit;
+      }
+      $qForAccess = $current;
+   } else {
+      $qForAccess = $q;
+   }
+   if (!PluginDynamicfieldsHelper::canAnswerGlpi11FormByQuestion($qForAccess)) {
+      http_response_code(403);
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode(['error' => 'forbidden']);
+      exit;
+   }
+   if (!PluginDynamicfieldsHelper::isGlpi11SourceQuestionCompatible($q, $formId, $questionId)) {
+      http_response_code(403);
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode(['error' => 'forbidden']);
+      exit;
+   }
+   $raw = $q->fields['extra_data'] ?? '{}';
+   $extra = is_string($raw) ? json_decode($raw, true) : $raw;
+   $itemtype = (is_array($extra) && !empty($extra['itemtype'])) ? (string)$extra['itemtype'] : '';
+   if (!PluginDynamicfieldsHelper::isAllowedDynamicAttribute($itemtype, $attribute)) {
+      http_response_code(403);
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode(['error' => 'forbidden']);
+      exit;
+   }
+   $result = PluginDynamicfieldsHelper::resolveAttributeValue($itemtype, $itemsId, $attribute);
 
    header('Content-Type: application/json; charset=UTF-8');
    echo json_encode($result, JSON_UNESCAPED_UNICODE);

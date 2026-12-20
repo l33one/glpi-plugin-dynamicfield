@@ -39,23 +39,54 @@ class PluginDynamicfieldsQuestiontype11 extends AbstractQuestionType
    }
 
    public function validateExtraDataInput(array $input): bool {
-      $source = $input['source_question_id'] ?? 0;
-      $attribute = $input['attribute'] ?? '';
-      if (!is_numeric($source) || (int)$source < 0) {
+      $source = (int)($input['source_question_id'] ?? 0);
+      $attribute = strtolower(trim((string)($input['attribute'] ?? '')));
+      if ($source <= 0 || $attribute === '' || !preg_match('/^[a-z0-9_]+$/', $attribute)) {
          return false;
       }
-      if ($attribute !== '' && !preg_match('/^[a-z0-9_]+$/', (string)$attribute)) {
+      $sourceQuestion = new Question();
+      if (!$sourceQuestion->getFromDB($source)) {
          return false;
       }
-      return true;
+      $formId = $this->resolveFormIdFromInput($input, $sourceQuestion);
+      $currentQuestionId = (int)($input['question_id'] ?? $input['id'] ?? 0);
+      if (!PluginDynamicfieldsHelper::isGlpi11SourceQuestionCompatible($sourceQuestion, $formId, $currentQuestionId)) {
+         return false;
+      }
+      $raw = $sourceQuestion->fields['extra_data'] ?? '{}';
+      $extra = is_string($raw) ? json_decode($raw, true) : $raw;
+      $itemtype = is_array($extra) ? (string)($extra['itemtype'] ?? '') : '';
+      return PluginDynamicfieldsHelper::isAllowedDynamicAttribute($itemtype, $attribute);
    }
 
    public function prepareExtraData(array $input): array {
+      $source = (int)($input['source_question_id'] ?? 0);
+      $attribute = strtolower(trim((string)($input['attribute'] ?? '')));
+      if (!$this->validateExtraDataInput($input)) {
+         return [
+            'source_question_id' => 0,
+            'attribute'          => '',
+         ];
+      }
       return [
-         'source_question_id' => (int)($input['source_question_id'] ?? 0),
-         'attribute'          => preg_match('/^[a-z0-9_]+$/', (string)($input['attribute'] ?? ''))
-            ? (string)$input['attribute'] : '',
+         'source_question_id' => $source,
+         'attribute'          => $attribute,
       ];
+   }
+
+   private function resolveFormIdFromInput(array $input, Question $sourceQuestion): int {
+      $formId = (int)($input['forms_forms_id'] ?? $input['form_id'] ?? 0);
+      if ($formId > 0) {
+         return $formId;
+      }
+      $sectionId = (int)($input['forms_sections_id'] ?? 0);
+      if ($sectionId > 0) {
+         $section = new \Glpi\Form\Section();
+         if ($section->getFromDB($sectionId)) {
+            return (int)($section->fields['forms_forms_id'] ?? 0);
+         }
+      }
+      return PluginDynamicfieldsHelper::getGlpi11QuestionFormId($sourceQuestion);
    }
 
    public function getExtraDataConfig(array $serialized_data): ?JsonFieldInterface {
@@ -136,13 +167,44 @@ class PluginDynamicfieldsQuestiontype11 extends AbstractQuestionType
    }
 
    public function prepareEndUserAnswer(Question $question, mixed $answer): mixed {
-      if (is_array($answer)) {
-         return (string)($answer['value'] ?? reset($answer) ?? '');
+      // Dynamic field value is server-computed from the source question answer.
+      // Ignore client-submitted value to prevent spoofing (issue #1).
+      $formId = PluginDynamicfieldsHelper::getGlpi11QuestionFormId($question);
+      $sourceId = 0;
+      $attribute = '';
+      $raw = $question->fields['extra_data'] ?? '{}';
+      $decoded = is_string($raw) ? json_decode($raw, true) : $raw;
+      if (is_array($decoded)) {
+         $sourceId = (int)($decoded['source_question_id'] ?? 0);
+         $attribute = (string)($decoded['attribute'] ?? '');
       }
-      if ($answer === null) {
+      $source = new Question();
+      if ($sourceId <= 0 || !$source->getFromDB($sourceId) || !PluginDynamicfieldsHelper::isGlpi11SourceQuestionCompatible($source, $formId, (int)$question->getID())) {
          return '';
       }
-      return (string)$answer;
+      $sourceRaw = $source->fields['extra_data'] ?? '{}';
+      $sourceExtra = is_string($sourceRaw) ? json_decode($sourceRaw, true) : $sourceRaw;
+      $itemtype = is_array($sourceExtra) ? (string)($sourceExtra['itemtype'] ?? '') : '';
+      if (!PluginDynamicfieldsHelper::isAllowedDynamicAttribute($itemtype, $attribute)) {
+         return '';
+      }
+
+      $itemsId = 0;
+      // Prefer source answer from request payload (server-side recomputation, issue #1).
+      $requestAnswers = $_POST['answers'] ?? $_REQUEST['answers'] ?? [];
+      if (is_array($requestAnswers)) {
+         $sourceAnswer = $requestAnswers[$sourceId] ?? $requestAnswers[(string)$sourceId] ?? null;
+         $itemsId = PluginDynamicfieldsHelper::extractItemsIdFromAnswer($sourceAnswer);
+      }
+      // Fallback: some callers may pass the source id in the answer payload.
+      if ($itemsId <= 0 && is_array($answer)) {
+         $itemsId = PluginDynamicfieldsHelper::extractItemsIdFromAnswer($answer['source_items_id'] ?? $answer['items_id'] ?? $answer['value'] ?? null);
+      }
+      if ($itemsId <= 0) {
+         return '';
+      }
+      $resolved = PluginDynamicfieldsHelper::resolveAttributeValue($itemtype, $itemsId, $attribute);
+      return (string)($resolved['value'] ?? '');
    }
 
    public function getFormEditorJsOptions(): string {

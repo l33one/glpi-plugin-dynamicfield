@@ -161,6 +161,7 @@
       }
 
       var sourceFieldName = 'formcreator_field_' + sourceQuestionId;
+      var questionId = ($input.attr('name') || '').replace('formcreator_field_', '');
 
       var refresh = function () {
          var $source = $('select[name="' + sourceFieldName + '"]');
@@ -176,6 +177,7 @@
             data: {
                action: 'get_field_value',
                source_question_id: sourceQuestionId,
+               question_id: questionId,
                items_id: itemsId,
                attribute: attribute
             },

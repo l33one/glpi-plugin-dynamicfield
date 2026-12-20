@@ -93,7 +93,9 @@
     }
     attr.innerHTML = '<option value="">...</option>';
     try {
-      var url = ajaxUrl + '?action=get_attributes_glpi11&source_question_id=' + encodeURIComponent(source.value);
+      var questionId = root.dataset.questionId || '0';
+      var url = ajaxUrl + '?action=get_attributes_glpi11&source_question_id=' + encodeURIComponent(source.value)
+        + '&question_id=' + encodeURIComponent(questionId);
       var data = await fetchJson(url, root);
       fillOptions(attr, placeholder, data.attributes || []);
     } catch (e) {
@@ -138,7 +140,10 @@
         return;
       }
       try {
+        var questionId = (input.name || '').match(/answers_(\d+)/);
+        var qid = questionId ? questionId[1] : '';
         var url = ajaxUrl + '?action=get_field_value_glpi11&source_question_id=' + encodeURIComponent(sourceQuestionId)
+          + '&question_id=' + encodeURIComponent(qid)
           + '&items_id=' + encodeURIComponent(itemsId)
           + '&attribute=' + encodeURIComponent(attribute);
         var data = await fetchJson(url, container);
