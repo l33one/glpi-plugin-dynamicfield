@@ -539,6 +539,10 @@ class PluginDynamicfieldsHelper extends CommonDBTM
 
       if (isset($item->fields[$attribute])) {
          $value = $item->fields[$attribute];
+         $fk = self::resolveForeignKeyDisplayValue($attribute, $value);
+         if ($fk !== null) {
+            return $fk;
+         }
          if (is_array($value)) {
             $value = json_encode($value);
          }
@@ -549,6 +553,71 @@ class PluginDynamicfieldsHelper extends CommonDBTM
       // Attribute is not a raw column (e.g. a computed search option):
       // resolve it through the GLPI search engine.
       return self::resolveViaSearchOption($item, $attribute);
+   }
+
+   /**
+    * Resolve FK id columns to the related record name.
+    *
+    * @return array{value:string,display:string}|null
+    */
+   private static function resolveForeignKeyDisplayValue(string $field, mixed $value): ?array {
+      if ($value === null || $value === '' || (is_numeric($value) && (int)$value <= 0)) {
+         // Keep empty/zero as empty for FK fields.
+         if (substr($field, -3) === '_id' || strpos($field, '_id_') !== false) {
+            return ['value' => '', 'display' => ''];
+         }
+         return null;
+      }
+      if (!is_numeric($value)) {
+         return null;
+      }
+      $id = (int)$value;
+      if ($id <= 0) {
+         return null;
+      }
+
+      $itemtype = '';
+      if (function_exists('getItemtypeForForeignKeyField')) {
+         $itemtype = (string)getItemtypeForForeignKeyField($field);
+      } else {
+         try {
+            $dbu = new DbUtils();
+            if (method_exists($dbu, 'getItemtypeForForeignKeyField')) {
+               $itemtype = (string)$dbu->getItemtypeForForeignKeyField($field);
+            }
+         } catch (\Throwable $e) {
+            $itemtype = '';
+         }
+      }
+
+      if ($itemtype === '' || !class_exists($itemtype) || !is_subclass_of($itemtype, CommonDBTM::class)) {
+         return null;
+      }
+
+      $linked = new $itemtype();
+      if (!$linked->getFromDB($id)) {
+         return null;
+      }
+      if (method_exists($linked, 'canViewItem') && !$linked->canViewItem()) {
+         return ['value' => '', 'display' => ''];
+      }
+
+      $name = '';
+      if ($linked instanceof CommonTreeDropdown && isset($linked->fields['completename']) && $linked->fields['completename'] !== '') {
+         $name = (string)$linked->fields['completename'];
+      } else if (method_exists($linked, 'getFriendlyName')) {
+         $name = (string)$linked->getFriendlyName();
+      } else if (method_exists($linked, 'getName')) {
+         $name = (string)$linked->getName();
+      } else {
+         $name = (string)($linked->fields['name'] ?? $linked->fields['completename'] ?? '');
+      }
+
+      $name = trim($name);
+      if ($name === '') {
+         $name = (string)$id;
+      }
+      return ['value' => $name, 'display' => $name];
    }
 
    /**
