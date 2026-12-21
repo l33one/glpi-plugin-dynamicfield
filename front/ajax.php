@@ -29,6 +29,10 @@ header('Cache-Control: no-store, no-cache, must-revalidate');
 header('Pragma: no-cache');
 header('X-Content-Type-Options: nosniff');
 
+if (!defined('GLPI_KEEP_CSRF_TOKEN')) {
+   define('GLPI_KEEP_CSRF_TOKEN', true);
+}
+
 $provided_token = $_SERVER['HTTP_X_GLPI_CSRF_TOKEN'] ?? ($_REQUEST['_glpi_csrf_token'] ?? null);
 if ($provided_token === null || $provided_token === '' || !Session::validateCSRF(['_glpi_csrf_token' => $provided_token], true)) {
    http_response_code(403);
@@ -90,11 +94,11 @@ function getAttributes() {
    }
    $formId = PluginDynamicfieldsHelper::getFormcreatorQuestionFormId($source);
    $form = new PluginFormcreatorForm();
-   if ($formId <= 0 || !$form->getFromDB($formId) || (! $form->canViewItem())) {
+   if ($formId <= 0 || !$form->getFromDB($formId) || !PluginDynamicfieldsHelper::canViewFormcreatorFormByQuestion($source)) {
       http_response_code(403);
       exit;
    }
-   if (method_exists($form, 'canUpdateItem') && !$form->canUpdateItem()) {
+   if (!PluginDynamicfieldsHelper::canUpdateFormcreatorFormByQuestion($source)) {
       http_response_code(403);
       exit;
    }
@@ -177,7 +181,7 @@ function getFieldValue() {
    }
    $formId = PluginDynamicfieldsHelper::getFormcreatorQuestionFormId($source);
    $form = new PluginFormcreatorForm();
-   if ($formId <= 0 || !$form->getFromDB($formId) || !$form->canViewItem()) {
+   if ($formId <= 0 || !$form->getFromDB($formId) || !PluginDynamicfieldsHelper::canViewFormcreatorFormByQuestion($source)) {
       http_response_code(403);
       header('Content-Type: application/json; charset=UTF-8');
       echo json_encode(['error' => 'forbidden']);

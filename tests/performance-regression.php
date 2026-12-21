@@ -4,23 +4,17 @@ use Glpi\Form\Question;
 use Glpi\Form\QuestionType\QuestionTypeItem;
 use Glpi\Form\QuestionType\QuestionTypeItemDropdown;
 
+require __DIR__ . '/bootstrap.php';
+df_test_boot();
+
+if (!class_exists('PluginDynamicfieldsQuestiontype11')) {
+   df_skip('GLPI 11 não disponível neste runtime');
+}
+
 function df_fail(string $message): void {
    fwrite(STDERR, "FAIL: " . $message . "\n");
    exit(1);
 }
-
-$root = getenv('GLPI_ROOT') ?: '/var/www/glpi';
-$configFile = getenv('GLPI_CONFIG_DB') ?: (is_file('/var/glpi/config/config_db.php') ? '/var/glpi/config/config_db.php' : $root . '/config/config_db.php');
-
-require $root . '/vendor/autoload.php';
-require $configFile;
-
-global $DB;
-$DB = new DB();
-$DB->connect();
-
-require_once dirname(__DIR__) . '/inc/helper.class.php';
-require_once dirname(__DIR__) . '/inc/glpi11/questiontype11.class.php';
 
 function df_legacy_source_questions(int $formId, int $currentQuestionId, PluginDynamicfieldsQuestiontype11 $type): array {
    global $DB;

@@ -366,7 +366,22 @@ class PluginDynamicfieldsHelper extends CommonDBTM
       if (!$form->getFromDB($formId)) {
          return false;
       }
+      if (method_exists($form, 'canViewForRequest')) {
+         return $form->canViewForRequest();
+      }
       return $form->canViewItem();
+   }
+
+   public static function canUpdateFormcreatorFormByQuestion(PluginFormcreatorQuestion $question): bool {
+      if (!self::canViewFormcreatorFormByQuestion($question)) {
+         return false;
+      }
+      if (method_exists('PluginFormcreatorForm', 'canCreate')) {
+         return PluginFormcreatorForm::canCreate();
+      }
+      $formId = self::getFormcreatorQuestionFormId($question);
+      $form = new PluginFormcreatorForm();
+      return $formId > 0 && $form->getFromDB($formId) && method_exists($form, 'can') && $form->can($formId, UPDATE);
    }
 
    public static function isGlpi11SourceQuestionCompatible($source, int $formId, int $currentQuestionId = 0): bool {
