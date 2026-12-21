@@ -24,24 +24,42 @@ if (!defined('GLPI_ROOT')) {
 class PluginDynamicfieldsHelper extends CommonDBTM
 {
    /**
-    * Column names that must never be exposed as "attribute to display"
-    * (credentials, tokens, ...).
+    * Column names that must never be exposed as "attribute to display".
+    * Covers credentials/tokens and common PII/internal fields.
     *
     * @var array
     */
    const SENSITIVE_COLUMNS = [
       'passwd',
       'password',
+      'password_forget_token',
       'api_token',
       'cookie_token',
       'session_token',
       'glpiauthsecret',
       'pin',
       'personal_token',
+      'personal_token_date',
+      'api_token_date',
+      'cookie_token_date',
       'authtoken',
       'auth_token',
       'sync_token',
       'user_token',
+      'token',
+      '2fa_secret',
+      'two_factor_secret',
+      'registration_number',
+      'phone',
+      'phone2',
+      'mobile',
+      'picture',
+      'begin_date',
+      'end_date',
+      'authtype',
+      'auths_id',
+      'sync_field',
+      'last_login',
    ];
 
    /**
@@ -204,13 +222,50 @@ class PluginDynamicfieldsHelper extends CommonDBTM
       return ['source_question_id' => $sourceId, 'attribute' => $attribute, 'itemtype' => $itemtype];
    }
 
+   public static function getConfiguredAttributeAllowlist(string $itemtype = ''): array {
+      $allow = [];
+      if (class_exists('Config')) {
+         $values = Config::getConfigurationValues('plugin:Dynamicfields');
+         $raw = $values['attribute_allowlist'] ?? '';
+         if (is_string($raw) && trim($raw) !== '') {
+            foreach (preg_split('/[\s,;]+/', strtolower($raw)) as $v) {
+               $v = trim($v);
+               if ($v !== '' && preg_match('/^[a-z0-9_\.]+$/', $v)) {
+                  $allow[] = $v;
+               }
+            }
+         }
+      }
+      if ($itemtype !== '') {
+         $itemtypeLower = strtolower($itemtype);
+         $allow = array_values(array_filter($allow, static function($v) use ($itemtypeLower) {
+            if (strpos($v, '.') === false) {
+               return true;
+            }
+            [$t, $f] = explode('.', $v, 2);
+            return $t === $itemtypeLower && $f !== '';
+         }));
+         $allow = array_map(static function($v) {
+            return strpos($v, '.') !== false ? explode('.', $v, 2)[1] : $v;
+         }, $allow);
+      }
+      return array_values(array_unique($allow));
+   }
+
    public static function isAllowedDynamicAttribute(string $itemtype, string $attribute): bool {
       $attribute = strtolower(trim($attribute));
       if ($attribute === '' || !preg_match('/^[a-z0-9_]+$/', $attribute)) {
          return false;
       }
+      if (in_array($attribute, self::SENSITIVE_COLUMNS, true) || in_array($attribute, self::SYSTEM_COLUMNS, true)) {
+         return false;
+      }
       $attrs = self::getAttributesForItemtype($itemtype);
-      return array_key_exists($attribute, $attrs) || in_array($attribute, ['name', 'completename'], true);
+      $allowlist = self::getConfiguredAttributeAllowlist($itemtype);
+      if (!empty($allowlist)) {
+         return in_array($attribute, $allowlist, true) && array_key_exists($attribute, $attrs);
+      }
+      return array_key_exists($attribute, $attrs);
    }
 
    public static function getGlpi11QuestionFormId($question): int {
@@ -444,6 +499,9 @@ class PluginDynamicfieldsHelper extends CommonDBTM
       $instance = new $itemtype();
       if (method_exists($instance, 'getSearchOptions')) {
          foreach ($instance->getSearchOptions() as $option) {
+            if (!is_array($option)) {
+               continue;
+            }
             $field = $option['field'] ?? null;
             if ($field === null || $field === '') {
                continue;
@@ -453,8 +511,14 @@ class PluginDynamicfieldsHelper extends CommonDBTM
             if (($option['table'] ?? $table) !== $table) {
                continue;
             }
-            $datatype = (string)($option['datatype'] ?? '');
-            if (in_array($datatype, ['password', 'file', 'files', 'image', 'passwd'])) {
+            if (isset($option['nosearch']) && $option['nosearch']) {
+               continue;
+            }
+            if (isset($option['nodisplay']) && $option['nodisplay']) {
+               continue;
+            }
+            $datatype = strtolower((string)($option['datatype'] ?? ''));
+            if (in_array($datatype, ['password', 'passwd', 'file', 'files', 'image', 'picture'], true)) {
                continue;
             }
             $field = strtolower($field);
@@ -528,9 +592,19 @@ class PluginDynamicfieldsHelper extends CommonDBTM
          return $empty;
       }
 
+      $attributes = self::getAttributesForItemtype($itemtype);
+      $isExplicitlyAllowed = array_key_exists($attribute, $attributes);
+      $allowlist = self::getConfiguredAttributeAllowlist($itemtype);
+      if (!empty($allowlist)) {
+         $isExplicitlyAllowed = $isExplicitlyAllowed && in_array($attribute, $allowlist, true);
+      }
+      if (!$isExplicitlyAllowed) {
+         return $empty;
+      }
+
       // CommonTreeDropdown display the full name in a single column
       if ($item instanceof CommonTreeDropdown
-          && in_array($attribute, ['name', 'completename'])
+          && in_array($attribute, ['name', 'completename'], true)
           && isset($item->fields['completename'])
       ) {
          $value = (string)$item->fields['completename'];
