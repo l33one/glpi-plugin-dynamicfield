@@ -43,6 +43,8 @@ if ($action === '') {
    exit;
 }
 
+PluginDynamicfieldsHelper::enforceAjaxRateLimit();
+
 switch ($action) {
    case 'get_attributes':
       getAttributes();

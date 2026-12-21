@@ -25,7 +25,6 @@ docker-compose.glpi11.yml
 docker/
 test-plugin.ps1
 scripts/
-tests/
 phpunit.xml.dist
 .env.example
 

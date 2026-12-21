@@ -84,6 +84,10 @@ class PluginDynamicfieldsHelper extends CommonDBTM
     */
    const SOURCE_FIELDTYPES = ['glpiselect', 'dropdown'];
 
+   private static $attributesCache = [];
+
+   private static $allowlistCache = [];
+
    /**
     * Get the list of questions of the same form that can be used as the
     * source of a dynamic field. All questions of type "GLPI object" or
@@ -223,6 +227,10 @@ class PluginDynamicfieldsHelper extends CommonDBTM
    }
 
    public static function getConfiguredAttributeAllowlist(string $itemtype = ''): array {
+      $key = strtolower(trim($itemtype));
+      if (array_key_exists($key, self::$allowlistCache)) {
+         return self::$allowlistCache[$key];
+      }
       $allow = [];
       if (class_exists('Config')) {
          $values = Config::getConfigurationValues('plugin:Dynamicfields');
@@ -249,7 +257,30 @@ class PluginDynamicfieldsHelper extends CommonDBTM
             return strpos($v, '.') !== false ? explode('.', $v, 2)[1] : $v;
          }, $allow);
       }
-      return array_values(array_unique($allow));
+      return self::$allowlistCache[$key] = array_values(array_unique($allow));
+   }
+
+   public static function enforceAjaxRateLimit(int $limit = 300, int $window = 60): void {
+      $now = time();
+      $state = $_SESSION['dynamicfields_ajax_rate'] ?? null;
+      if (
+         !is_array($state)
+         || (int)($state['window_start'] ?? 0) <= 0
+         || ($now - (int)$state['window_start']) >= $window
+      ) {
+         $state = ['window_start' => $now, 'count' => 0];
+      }
+      $state['count'] = (int)($state['count'] ?? 0) + 1;
+      $_SESSION['dynamicfields_ajax_rate'] = $state;
+
+      if ($state['count'] > $limit) {
+         $retry = max(1, $window - ($now - (int)$state['window_start']));
+         http_response_code(429);
+         header('Content-Type: application/json; charset=UTF-8');
+         header('Retry-After: ' . $retry);
+         echo json_encode(['error' => 'rate_limited']);
+         exit;
+      }
    }
 
    public static function isAllowedDynamicAttribute(string $itemtype, string $attribute): bool {
@@ -486,11 +517,15 @@ class PluginDynamicfieldsHelper extends CommonDBTM
    public static function getAttributesForItemtype(string $itemtype): array {
       global $DB;
 
+      $key = strtolower(ltrim(trim($itemtype), '\\'));
+      if (array_key_exists($key, self::$attributesCache)) {
+         return self::$attributesCache[$key];
+      }
       if ($itemtype === '' || !class_exists($itemtype)) {
-         return [];
+         return self::$attributesCache[$key] = [];
       }
       if (!is_subclass_of($itemtype, CommonDBTM::class)) {
-         return [];
+         return self::$attributesCache[$key] = [];
       }
 
       $table      = $itemtype::getTable();
@@ -541,7 +576,7 @@ class PluginDynamicfieldsHelper extends CommonDBTM
       }
 
       ksort($attributes);
-      return $attributes;
+      return self::$attributesCache[$key] = $attributes;
    }
 
    /**

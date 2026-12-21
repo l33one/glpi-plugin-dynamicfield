@@ -248,33 +248,63 @@ JS;
     * @return array<int,string>
     */
    public function getSourceQuestionsForForm(int $formId, int $currentQuestionId = 0): array {
+      static $cache = [];
+
       $options = [];
       if ($formId <= 0) {
          return $options;
       }
 
-      $sections = (new \Glpi\Form\Section())->find(['forms_forms_id' => $formId], ['rank ASC', 'id ASC']);
-      foreach ($sections as $s) {
-         $qs = (new Question())->find(['forms_sections_id' => (int)$s['id']], ['vertical_rank ASC', 'id ASC']);
-         foreach ($qs as $q) {
-            $qid = (int)$q['id'];
-            if ($currentQuestionId > 0 && $qid === $currentQuestionId) {
-               return $options;
-            }
-            $type = (string)($q['type'] ?? '');
-            if ($type === '' || (!is_a($type, QuestionTypeItem::class, true) && !is_a($type, QuestionTypeItemDropdown::class, true))) {
-               continue;
-            }
-            $itemtype = $this->getItemtypeFromQuestionRow($q);
-            $label = (string)$q['name'];
-            if ($itemtype !== '' && class_exists($itemtype)) {
-               $label = sprintf('[%s] %s', $itemtype::getTypeName(1), $q['name']);
-            }
-            $options[$qid] = $label;
-         }
+      $cacheKey = $formId . ':' . $currentQuestionId;
+      if (array_key_exists($cacheKey, $cache)) {
+         return $cache[$cacheKey];
       }
 
-      return $options;
+      global $DB;
+      $iterator = $DB->request([
+         'SELECT' => [
+            'glpi_forms_questions.id',
+            'glpi_forms_questions.name',
+            'glpi_forms_questions.type',
+            'glpi_forms_questions.extra_data',
+         ],
+         'FROM' => 'glpi_forms_questions',
+         'INNER JOIN' => [
+            'glpi_forms_sections' => [
+               'ON' => [
+                  'glpi_forms_questions' => 'forms_sections_id',
+                  'glpi_forms_sections' => 'id',
+               ],
+            ],
+         ],
+         'WHERE' => [
+            'glpi_forms_sections.forms_forms_id' => $formId,
+         ],
+         'ORDER' => [
+            'glpi_forms_sections.rank ASC',
+            'glpi_forms_questions.vertical_rank ASC',
+            'glpi_forms_questions.id ASC',
+         ],
+      ]);
+
+      foreach ($iterator as $q) {
+         $qid = (int)$q['id'];
+         if ($currentQuestionId > 0 && $qid === $currentQuestionId) {
+            break;
+         }
+         $type = (string)($q['type'] ?? '');
+         if ($type === '' || (!is_a($type, QuestionTypeItem::class, true) && !is_a($type, QuestionTypeItemDropdown::class, true))) {
+            continue;
+         }
+         $itemtype = $this->getItemtypeFromQuestionRow($q);
+         $label = (string)$q['name'];
+         if ($itemtype !== '' && class_exists($itemtype)) {
+            $label = sprintf('[%s] %s', $itemtype::getTypeName(1), $q['name']);
+         }
+         $options[$qid] = $label;
+      }
+
+      return $cache[$cacheKey] = $options;
    }
 
    private function getItemtypeFromQuestionRow(array $q): string {
