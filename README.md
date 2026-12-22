@@ -6,8 +6,8 @@ Plugin GLPI que adiciona o tipo de questão **"Campo Dinâmico"** (`dynamic`): u
 
 | Modo | GLPI | Dependência |
 |---|---|---|
-| Formcreator | 10.0.x | Formcreator **2.13.x** + patch `formcreator_get_question_types` |
-| Nativo | 11.0.x | Formulários nativos do GLPI (sem Formcreator) |
+| Formcreator (legado) | 10.x | Formcreator **2.13.x** + patch `formcreator_get_question_types` |
+| Nativo | 11.x | Formulários nativos do GLPI (sem Formcreator) |
 
 | | |
 |---|---|
@@ -21,15 +21,18 @@ Plugin GLPI que adiciona o tipo de questão **"Campo Dinâmico"** (`dynamic`): u
 1. [Funcionalidades](#funcionalidades)
 2. [Limitações](#limitações)
 3. [Instalação](#instalação)
-   1. [Requisitos](#requisitos)
-   2. [Patch obrigatório no Formcreator](#patch-obrigatório-no-formcreator)
-   3. [Ativação dos plugins](#ativação-dos-plugins)
+   1. [Requisitos por modo](#requisitos-por-modo)
+   2. [GLPI 11: formulários nativos (sem patch)](#glpi-11-formulários-nativos-sem-patch)
+   3. [GLPI 10 + Formcreator: modo legado (com patch)](#glpi-10--formcreator-modo-legado-com-patch)
    4. [Resolução de problemas na instalação](#resolução-de-problemas-na-instalação)
 4. [Manual do usuário (designer)](#manual-do-usuário-designer)
-   1. [Criando um campo dinâmico](#criando-um-campo-dinâmico)
-   2. [O que é "Questão de origem"](#o-que-é-questão-de-origem)
-   3. [O que é "Atributo a exibir"](#o-que-é-atributo-a-exibir)
-   4. [Comportamento no formulário em execução](#comportamento-no-formulário-em-execução)
+   1. [Criando um campo dinâmico no GLPI 11](#criando-um-campo-dinâmico-no-glpi-11)
+   2. [Criando um campo dinâmico no GLPI 10 / Formcreator](#criando-um-campo-dinâmico-no-glpi-10--formcreator)
+   3. [O que é "Questão de origem"](#o-que-é-questão-de-origem)
+   4. [O que é "Atributo a exibir"](#o-que-é-atributo-a-exibir)
+   5. [Múltiplos atributos, separador, fallback e template](#múltiplos-atributos-separador-fallback-e-template)
+   6. [Política de atributos por itemtype/perfil](#política-de-atributos-por-itemtypeperfil)
+   7. [Comportamento no formulário em execução](#comportamento-no-formulário-em-execução)
 5. [Documentação técnica](#documentação-técnica)
    1. [Arquitetura e fluxo de dados](#arquitetura-e-fluxo-de-dados)
    2. [Estrutura de arquivos](#estrutura-de-arquivos)
@@ -45,37 +48,64 @@ Plugin GLPI que adiciona o tipo de questão **"Campo Dinâmico"** (`dynamic`): u
 
 ## Funcionalidades
 
-* Novo tipo de questão **"Campo Dinâmico"** no designer de formulários do Formcreator.
-* **Origem apenas compatível**: questões anteriores do tipo **Objeto do GLPI** (`glpiselect`) ou **Dropdown** (`dropdown`).
-* **Atributo a exibir**: colunas da tabela principal do itemtype da origem (ex.: `name`, `serial`, `otherserial`, `locations_id`, ...).
+Comuns aos dois modos (GLPI 11 nativo e GLPI 10/Formcreator):
+
+* Novo tipo de questão **"Campo Dinâmico"** no designer de formulários.
+* **Origem apenas compatível**: uma questão anterior que seleciona um objeto do GLPI (ver abaixo).
+* **Atributo a exibir**: colunas da tabela principal do itemtype da origem (ex.: `name`, `serial`, `otherserial`, `locations_id`, ...), com suporte a múltiplos atributos, separador, fallback e template.
 * **Colunas sensíveis bloqueadas**: senhas, tokens, PIN e demais credenciais nunca aparecem na lista de atributos.
 * **Colunas de sistema bloqueadas**: `id`, `entities_id`, `is_deleted`, `is_template`, etc., também são ocultadas.
-* **Valor em tempo real**: ao selecionar o objeto/serial na origem, o campo dinâmico é preenchido via AJAX, sem recarregar a página.
-* **Persistência nativa**: o valor viaja no submit como `formcreator_field_{id}` e fica gravado na resposta do formulário (aparece no ticket via `##FULLFORM##`).
-* **Atributos calculados**: valores que não são colunas puras do item são resolvidos pelo motor de busca do GLPI (tabelas de terceiros).
+* **Política de atributos por itemtype/perfil** (allow/deny) aplicada no designer, nos endpoints AJAX e na validação/salvamento.
+* **Valor em tempo real**: ao selecionar o objeto na origem, o campo dinâmico é preenchido via AJAX, sem recarregar a página, e fica somente-leitura.
+* **Recálculo no servidor**: no submit o valor é recalculado a partir da resposta da questão de origem, em vez de confiar no valor enviado pelo navegador.
 * **Compatível com "obrigatório"**: o campo dinâmico pode ser marcado como obrigatório no designer.
 * **i18n**: português do Brasil e inglês.
+
+Específico de cada modo:
+
+| | GLPI 11 (nativo) | GLPI 10 + Formcreator (legado) |
+|---|---|---|
+| Onde aparece | Designer de formulários nativos, categoria **Resposta curta** → **Campo Dinâmico** | Designer do Formcreator, tipo **Campo Dinâmico** (`dynamic`) |
+| Questões de origem | **Item** e **Item dropdown** dos formulários nativos | **Objeto do GLPI** (`glpiselect`) e **Dropdown** (`dropdown`) |
+| Dependência extra | Nenhuma (sem Formcreator, **sem patch**) | Formcreator **2.13.x** + patch `formcreator_get_question_types` |
+| Persistência | Resposta nativa do formulário do GLPI 11 (valor recalculado no servidor) | `formcreator_field_{id}` na resposta do Formcreator (aparece no ticket via `##FULLFORM##`) |
 
 ---
 
 ## Limitações
 
-* O campo dinâmico **não funciona em formulários públicos** (anônimos): o preenchimento via AJAX exige sessão autenticada. Se você precisa deste caso, colabore via issue/pull request.
-* A origem deve ser uma questão **anterior** ao campo dinâmico na ordem do formulário.
-* Apenas **Objeto do GLPI** e **Dropdown** podem ser origens (não é possível, hoje, usar "Texto", "Select", etc. como origem).
-* Exige o **patch no Formcreator** (ver [Instalação](#instalação)) — sem ele o tipo de questão não aparece.
+* O campo dinâmico **não funciona em formulários públicos** (anônimos): o preenchimento via AJAX exige sessão autenticada, nos dois modos. Se você precisa deste caso, colabore via issue/pull request.
+* A origem deve ser uma questão **anterior** ao campo dinâmico na ordem do formulário (mesma seção: rank menor; seção anterior: seção de ordem menor).
+* Apenas questões que selecionam um objeto do GLPI podem ser origem (GLPI 11: Item/Item dropdown; GLPI 10: Objeto do GLPI/Dropdown) — não é possível, hoje, usar "Texto", "Select", etc. como origem.
+* **Só no GLPI 10**: exige o **patch no Formcreator** (ver [Instalação](#instalação)) — sem ele o tipo de questão não aparece. No GLPI 11 não há patch nem dependência do Formcreator.
+* A compatibilidade declarada é GLPI **10.x e 11.x** (`setup.php`: `min 10.0.0` / `max 12.0`, com `max` exclusivo; `dynamicfields.xml`: `~10.0.0` e `~11.0.0`). GLPI 12 ainda não é suportado.
 
 ---
 
 ## Instalação
 
-### Requisitos
+Nos dois modos, o diretório do plugin deve se chamar exatamente **`dynamicfields`** (ex.: `plugins/dynamicfields`), seja instalando pelo tarball da release (`dynamicfields-<versão>.tar.gz`), pelo marketplace/catálogo de plugins ou manualmente a partir do repositório.
 
-* GLPI **10.0.x** instalado e funcional.
-* Plugin **Formcreator 2.13.x** instalado e **ativo**.
-* PHP **8.0+**.
+### Requisitos por modo
 
-### Patch obrigatório no Formcreator
+| Modo | GLPI | Dependência | PHP |
+|---|---|---|---|
+| Nativo | 11.x | Formulários nativos do GLPI (sem Formcreator, sem patch) | 8.0+ |
+| Legado | 10.x | Formcreator **2.13.x** instalado e ativo + patch (abaixo) | 8.0+ |
+
+### GLPI 11: formulários nativos (sem patch)
+
+1. Instale o plugin em `plugins/dynamicfields` (ou pelo catálogo/marketplace).
+2. Em **Administração → Plugins**, instale e ative **Campos Dinâmicos Formulário**. Não é preciso instalar o Formcreator nem aplicar patch algum.
+3. Em **Administração → Formulários**, abra (ou crie) um formulário: o tipo **Campo Dinâmico** fica disponível na categoria **Resposta curta** do designer.
+
+Se a pré-verificação acusar que a API de formulários do GLPI 11 não foi encontrada, confirme que a versão do GLPI é 11.x e que o plugin está ativo; desativar e reativar o plugin força o registro do tipo de questão.
+
+### GLPI 10 + Formcreator: modo legado (com patch)
+
+1. Instale e ative primeiro o **Formcreator 2.13.x**.
+2. Instale este plugin em `plugins/dynamicfields`.
+3. Aplique o patch no Formcreator (obrigatório neste modo):
 
 O Formcreator descobre tipos de questão por `glob` de arquivos em `inc/field/` e por um **namespace fixo** (`GlpiPlugin\Formcreator\Field\<Tipo>Field`) — **não existe** hook oficial para registrar um tipo de outro plugin.
 
@@ -96,38 +126,47 @@ php plugins/dynamicfields/patches/apply.php --revert                     # remov
 
 > Após **atualizar o Formcreator**, reexecute o `apply.php` para reaplicar o patch (a atualização sobrescreve o arquivo `inc/fields.class.php`).
 
-### Ativação dos plugins
+4. Em **Administração → Plugins**, ative **Campos Dinâmicos Formulário** (com o Formcreator já ativo).
 
-1. Em **Administração → Plugins**, ative primeiro o **Formcreator**.
-2. Ative depois **Campos Dinâmicos Formulário**.
-
-> O formulário só oferece o tipo "Campo Dinâmico" se o patch tiver sido aplicado **e** o Formcreator estiver ativo.
+> No GLPI 10, o formulário só oferece o tipo "Campo Dinâmico" se o patch tiver sido aplicado **e** o Formcreator estiver ativo.
 
 ### Resolução de problemas na instalação
 
-| Sintoma | Causa provável | Solução |
-|---|---|---|
-| O plugin requisita "Formcreator is not patched..." | Patch não aplicado | `php plugins/dynamicfields/patches/apply.php` |
-| O tipo "Campo Dinâmico" não aparece no designer | Patch não aplicado ou Formcreator inativo | Reaplique o patch; confirme o Formcreator ativo |
-| O diretório do plugin deve chamar `dynamicfields` | Nome da pasta incorreto | Instale em `plugins/dynamicfields` |
-| Erro após upgrade do Formcreator | O patch foi sobrescrito | Reexecute `apply.php` |
-| Erro na pré-verificação de config | Tipo não registrado | Aplique o patch e ative/desative o plugin |
+| Sintoma | Modo | Causa provável | Solução |
+|---|---|---|---|
+| O tipo "Campo Dinâmico" não aparece no designer | GLPI 11 | Plugin inativo ou GLPI fora de 11.x | Ative o plugin em Administração → Plugins; confirme a versão do GLPI; procure em Resposta curta |
+| "GLPI 11 form API not found" na pré-verificação | GLPI 11 | GLPI não é 11.x ou instalação incompleta | Confirme a versão 11.x e a integridade da instalação |
+| O plugin requisita "Formcreator is not patched..." | GLPI 10 | Patch não aplicado | `php plugins/dynamicfields/patches/apply.php` |
+| O tipo "Campo Dinâmico" não aparece no designer | GLPI 10 | Patch não aplicado ou Formcreator inativo | Reaplique o patch; confirme o Formcreator ativo |
+| O diretório do plugin deve chamar `dynamicfields` | Ambos | Nome da pasta incorreto | Instale em `plugins/dynamicfields` |
+| Erro após upgrade do Formcreator | GLPI 10 | O patch foi sobrescrito | Reexecute `apply.php` |
+| Erro na pré-verificação de config | Ambos | Tipo não registrado | GLPI 10: aplique o patch; ambos: desative e reative o plugin |
 
 ---
 
 ## Manual do usuário (designer)
 
-### Criando um campo dinâmico
+### Criando um campo dinâmico no GLPI 11
+
+1. Em **Administração → Formulários**, abra (ou crie) um formulário e entre no designer.
+2. Adicione primeiro a questão que será a **origem**: uma questão do tipo **Item** ou **Item dropdown**, configurada normalmente (ex.: itemtype `Computer`, com a pergunta "Qual computador?").
+3. Adicione outra questão **depois** da origem e escolha, na categoria **Resposta curta**, o tipo **Campo Dinâmico**.
+4. Configure os parâmetros do campo dinâmico: **Questão de origem**, **Atributos a exibir** e, opcionalmente, separador, fallback e template (ver abaixo).
+5. **Salve** o formulário e teste o preenchimento: ao selecionar o item na origem, o campo dinâmico é preenchido automaticamente e fica somente-leitura.
+
+Não há patch nem Formcreator neste modo: se o tipo não aparecer, veja a tabela de [resolução de problemas](#resolução-de-problemas-na-instalação).
+
+### Criando um campo dinâmico no GLPI 10 / Formcreator
 
 1. No **Form Creator → Forms**, abra (ou crie) um formulário e vá ao **designer** de um item.
 2. Adicione o **item** que será a "origem" — uma questão do tipo **Objeto do GLPI** ou **Dropdown** — configurada normalmente (ex.: um objeto `Computer`, com a pergunta "Qual computador?").
-3. Adicione outro **item** e escolha o tipo de questão **Campo Dinâmico**.
+3. Adicione outro **item** depois da origem e escolha o tipo de questão **Campo Dinâmico**.
 4. Configure os parâmetros do campo dinâmico (ver abaixo).
 5. **Salve** o formulário.
 
 ### O que é "Questão de origem"
 
-É a questão anterior do formulário que vai "fornecer" o objeto. A lista mostra apenas questões compatíveis (Objeto do GLPI ou Dropdown) **posicionadas antes** do campo dinâmico, com o formato:
+É a questão anterior do formulário que vai "fornecer" o objeto. A lista mostra apenas questões compatíveis (GLPI 11: Item/Item dropdown; GLPI 10: Objeto do GLPI/Dropdown) **posicionadas antes** do campo dinâmico, com o formato:
 
 ```
 [Computer] Qual computador?
@@ -141,7 +180,7 @@ Após escolher a origem, escolha **qual coluna** do item selecionado será exibi
 
 ### Múltiplos atributos, separador, fallback e template
 
-É possível selecionar mais de um atributo no mesmo campo dinâmico:
+É possível selecionar mais de um atributo no mesmo campo dinâmico (nos dois modos):
 
 * **Atributos**: ex. `name` e `comment`;
 * **Separador**: texto inserido entre os valores (padrão ` - `);
@@ -167,9 +206,9 @@ Quando o usuário preenche a **questão de origem** (seleciona o computador):
 1. O campo dinâmico é **preenchido automaticamente** com o valor do atributo escolhido.
 2. O campo fica **somente-leitura** (não é possível editar).
 3. O valor permanece caso o usuário troque o objeto na origem (é recalculado).
-4. No **submit**, o valor é salvo na resposta do formulário e aparece em `##FULLFORM##` no ticket gerado.
+4. No **submit**, o valor é recalculado no servidor a partir da resposta da origem e salvo na resposta do formulário — no GLPI 11, na resposta nativa; no GLPI 10/Formcreator, em `formcreator_field_{id}`, aparecendo em `##FULLFORM##` no ticket gerado.
 
-> O campo dinâmico pode ser marcado como **obrigatório** — a validacão é feita no momento da submissão.
+> O campo dinâmico pode ser marcado como **obrigatório** — a validação é feita no momento da submissão.
 
 ---
 
@@ -315,6 +354,8 @@ A resolução de valor (`resolveAttributeValue`) lê a coluna direto do item; se
 
 **O select "Atributo a exibir" fica vazio.** Nenhuma coluna exibível encontrada para o itemtype da origem (ou a origem não é suportada). Colunas sensíveis/de sistema são ocultadas por design.
 
+**No GLPI 11, o tipo "Campo Dinâmico" não aparece.** Confirme o plugin ativo em **Administração → Plugins** e procure o tipo na categoria **Resposta curta** do designer em **Administração → Formulários**. Neste modo não há patch nem Formcreator envolvidos.
+
 **Depois de atualizar o Formcreator, o tipo de questão sumiu.** O upgrade sobrescreve `inc/fields.class.php`. Reexecute `php plugins/dynamicfields/patches/apply.php`.
 
 ---
@@ -322,7 +363,8 @@ A resolução de valor (`resolveAttributeValue`) lê a coluna direto do item; se
 ## Desenvolvimento e contribuição
 
 * **Modelo dos arquivos**: siga a convenção de classes do Formcreator (extender `PluginFormcreatorAbstractField` / `PluginFormcreatorAbstractQuestionParameter`).
-* **Testes manuais sugeridos**: instalar em GLPI 10 + Formcreator 2.13, criar formulário com origem + campo dinâmico, submeter resposta e conferir o ticket.
+* **CI (GitHub Actions)**: o workflow está pronto em `docs/ci.yml` e passa a rodar ao ser movido para `.github/workflows/ci.yml` (a integração usada para abrir o PR não tem permissão `workflows` para criar arquivos em `.github/workflows/`); ele roda `php -l` em todos os arquivos PHP (PHP 8.1 e 8.2), o teste sem GLPI `tests/i18n-ux-test.php` e a verificação de locales (recompila os `.mo` a partir dos `.po` e falha se houver diferença). A suíte completa `php tests/run-tests.php` é de integração: os demais testes chamam `df_test_boot()` e exigem um GLPI 10/11 instalado com banco (e, nos testes `http-*`, um GLPI acessível via HTTP), por isso ela não roda no CI sem GLPI — rode-a no container/ambiente de teste.
+* **Testes manuais sugeridos**: no GLPI 11, criar formulário nativo com origem (Item) + campo dinâmico (Resposta curta), submeter e conferir a resposta/ticket; no GLPI 10 + Formcreator 2.13 (com patch), o mesmo fluxo no designer do Formcreator.
 * **Bugs e melhorias**: abra uma issue descrevendo o ambiente (versões do GLPI/Formcreator), o passo a passo e o resultado esperado vs obtido.
 
 ---
