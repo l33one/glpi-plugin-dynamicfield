@@ -219,11 +219,11 @@ msgstr "Perfil inválido."
 msgid "Invalid attribute \"%1$s\" for itemtype %2$s."
 msgstr "Atributo \"%1$s\" inválido para o tipo de item %2$s."
 
-msgid "Restrict which attributes can be displayed by dynamic fields. Deny rules take precedence, allow rules restrict the available attributes, and profile rules are combined with the global rules for the active profile. Sensitive/PII columns remain blocked by default."
-msgstr "Restrinja quais atributos podem ser exibidos pelos campos dinâmicos. Regras de bloqueio têm precedência, regras de permissão restringem os atributos disponíveis e regras de perfil são combinadas com as regras globais do perfil ativo. Colunas sensíveis/PII continuam bloqueadas por padrão."
+msgid "Restrict which attributes can be displayed by dynamic fields. Deny rules take precedence, allow rules restrict the available attributes, and profile rules are combined with the global rules for the active profile. Sensitive/PII and system columns are always blocked. Internal columns (e.g. uuid, is_dynamic, ticket_tco, date_creation, date_mod) are blocked by default and are only available when explicitly listed in an allow rule for the itemtype (global or profile); because allow rules are restrictive, list every other attribute that must remain available as well."
+msgstr "Restrinja quais atributos podem ser exibidos pelos campos dinâmicos. Regras de bloqueio têm precedência, regras de permissão restringem os atributos disponíveis e regras de perfil são combinadas com as regras globais do perfil ativo. Colunas sensíveis/PII e de sistema são sempre bloqueadas. Colunas internas (ex.: uuid, is_dynamic, ticket_tco, date_creation, date_mod) são bloqueadas por padrão e só ficam disponíveis quando listadas explicitamente em uma regra de permissão do itemtype (global ou de perfil); como as regras de permissão são restritivas, liste também todos os outros atributos que devem continuar disponíveis."
 
-msgid "No attribute policy rules configured. All non-sensitive attributes remain available by default."
-msgstr "Nenhuma regra de política de atributos configurada. Todos os atributos não sensíveis continuam disponíveis por padrão."
+msgid "No attribute policy rules configured. Non-sensitive, non-internal attributes remain available by default; internal attributes stay blocked until explicitly allowed."
+msgstr "Nenhuma regra de política de atributos configurada. Atributos não sensíveis e não internos continuam disponíveis por padrão; atributos internos permanecem bloqueados até serem permitidos explicitamente."
 
 msgid "Use comma-separated attribute names. Leave both lists empty to remove a rule."
 msgstr "Use nomes de atributos separados por vírgula. Deixe as duas listas vazias para remover uma regra."

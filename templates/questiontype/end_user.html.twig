@@ -7,6 +7,7 @@
    data-fallback="{{ fallback }}"
    data-template="{{ template }}"
    data-ajax-url="{{ ajax_url }}"
+   data-df-accessible-name="{{ accessible_name }}"
    data-csrf-token="{{ csrf_token }}"
 >
    <input
@@ -15,7 +16,7 @@
       name="{{ input_name }}"
       value="{{ question.fields.default_value ?? '' }}"
       readonly
-      aria-label="{{ question.fields.name }}"
+      aria-label="{{ accessible_name }}"
       {{ question.fields.is_mandatory ? 'required' : '' }}
       data-df-native="1"
    >

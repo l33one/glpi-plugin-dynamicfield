@@ -100,7 +100,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['df_policy_
       $allow = $parseAttributeList($_POST['allow'] ?? '');
       $deny = $parseAttributeList($_POST['deny'] ?? '');
       if ($error === '') {
-         $baseAttributes = PluginDynamicfieldsHelper::getBaseAttributesForItemtype($itemtype);
+         // Include internal columns: an admin must be able to reference
+         // them in allow/deny rules to release or block them explicitly
+         // (issue #16). Sensitive/system columns stay invalid here.
+         $baseAttributes = PluginDynamicfieldsHelper::getBaseAttributesForItemtype($itemtype, true);
          foreach (array_unique(array_merge($allow, $deny)) as $attribute) {
             if (!array_key_exists($attribute, $baseAttributes)) {
                $error = sprintf(

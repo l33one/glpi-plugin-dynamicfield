@@ -9,7 +9,8 @@
  *   - List the compatible "source questions" of a form (questions of type
  *     "GLPI object" or "Dropdown" placed before the current one).
  *   - List the displayable attributes of an itemtype (raw columns of its
- *     main table, excluding sensitive columns such as passwords/tokens).
+ *     main table, excluding sensitive columns such as passwords/tokens and,
+ *     by default, internal columns; see INTERNAL_COLUMNS below).
  *   - Resolve the value of an attribute for a given item (the runtime
  *     computation used by front/ajax.php?action=get_field_value).
  *  -------------------------------------------------------------------------
@@ -75,6 +76,43 @@ class PluginDynamicfieldsHelper extends CommonDBTM
       'is_template',
       'template',
    ];
+
+   /**
+    * Internal/technical columns blocked by default (issue #16).
+    *
+    * Unlike SENSITIVE_COLUMNS and SYSTEM_COLUMNS, which can never be
+    * exposed, an internal column can be released explicitly: it becomes
+    * available only when an attribute-policy allow rule for the itemtype
+    * (global, profile_id 0, or for the active profile) lists it. Deny rules
+    * still win, and allow rules remain restrictive, so releasing an
+    * internal column means listing it together with every other attribute
+    * that must stay available. The legacy attribute_allowlist setting does
+    * not release internal columns; only the attribute policy does.
+    *
+    * Common legitimate display attributes (name, serial, comment, website,
+    * users_id, locations_id, ...) are intentionally not listed here.
+    * is_helpdesk_visible is a dropdown administration flag, contact_num is
+    * a contact identifier/number, and the *_cache columns hold serialized
+    * tree data, so they are internal too.
+    *
+    * @var array
+    */
+   const INTERNAL_COLUMNS = [
+      'is_dynamic',
+      'uuid',
+      'ticket_tco',
+      'contact_num',
+      'date_creation',
+      'date_mod',
+      'users_id_lastupdater',
+      'is_helpdesk_visible',
+      'ancestors_cache',
+      'sons_cache',
+   ];
+
+   public static function isInternalAttribute(string $attribute): bool {
+      return in_array(strtolower(trim($attribute)), self::INTERNAL_COLUMNS, true);
+   }
 
    /**
     * Question fieldtypes that can be used as a source for a dynamic field.
@@ -527,13 +565,18 @@ class PluginDynamicfieldsHelper extends CommonDBTM
       if ($attribute === '' || !preg_match('/^[a-z0-9_]+$/', $attribute)) {
          return false;
       }
+      // Sensitive/system columns are never released, even by an allow rule.
       if (in_array($attribute, self::SENSITIVE_COLUMNS, true) || in_array($attribute, self::SYSTEM_COLUMNS, true)) {
          return false;
       }
-      $baseAttributes = self::getBaseAttributesForItemtype($itemtype);
+      // The base catalog includes internal columns so that a policy rule can
+      // reference (allow/deny) them; being in the catalog is not permission.
+      $baseAttributes = self::getBaseAttributesForItemtype($itemtype, true);
       if (!array_key_exists($attribute, $baseAttributes)) {
          return false;
       }
+      // Note: the legacy allowlist is only a restrictive ceiling here; it
+      // does not release internal columns (see INTERNAL_COLUMNS).
       $legacyAllowlist = self::getConfiguredAttributeAllowlist($itemtype);
       if (!empty($legacyAllowlist) && !in_array($attribute, $legacyAllowlist, true)) {
          return false;
@@ -578,6 +621,14 @@ class PluginDynamicfieldsHelper extends CommonDBTM
       if ($profileAllow !== null && !in_array($attribute, $profileAllow, true)) {
          return false;
       }
+      if (self::isInternalAttribute($attribute)) {
+         // Blocked by default: only an explicit allow rule (global or for
+         // the active profile) releases an internal column. The restrictive
+         // checks above already applied, so a global allow cannot release
+         // it for a profile whose own allow rule omits it, and vice versa.
+         return ($globalAllow !== null && in_array($attribute, $globalAllow, true))
+            || ($profileAllow !== null && in_array($attribute, $profileAllow, true));
+      }
       return true;
    }
 
@@ -610,6 +661,12 @@ class PluginDynamicfieldsHelper extends CommonDBTM
          return false;
       }
       if (in_array($attribute, self::SENSITIVE_COLUMNS, true) || in_array($attribute, self::SYSTEM_COLUMNS, true)) {
+         return false;
+      }
+      // Internal columns are not hard-blocked here: they are allowed only
+      // when the attribute policy explicitly releases them.
+      if (self::isInternalAttribute($attribute)
+          && !self::isAttributeAllowedByPolicy($itemtype, $attribute)) {
          return false;
       }
       $attrs = self::getAttributesForItemtype($itemtype);
@@ -885,10 +942,175 @@ class PluginDynamicfieldsHelper extends CommonDBTM
       return 0;
    }
 
-   public static function getBaseAttributesForItemtype(string $itemtype): array {
+   private static function singularizeAttributeToken(string $token): string {
+      if (strlen($token) > 3 && substr($token, -3) === 'ies') {
+         return substr($token, 0, -3) . 'y';
+      }
+      if (preg_match('/(s|x|z|ch|sh)es$/', $token)) {
+         return substr($token, 0, -2);
+      }
+      if (strlen($token) > 1 && substr($token, -1) === 's' && substr($token, -2) !== 'ss') {
+         return substr($token, 0, -1);
+      }
+      return $token;
+   }
+
+   /**
+    * Human-readable label for a raw column name, e.g. users_id => "User",
+    * locations_id => "Location", date_mod => "Date Modified",
+    * ticket_tco => "Ticket TCO". Used when no search-option label exists
+    * (raw-column fallback) or the label is the raw column name (issue #16).
+    */
+   public static function humanizeAttributeName(string $attribute): string {
+      $attribute = strtolower(trim($attribute));
+      if ($attribute === '') {
+         return '';
+      }
+      $special = [
+         'completename' => 'Complete name',
+         'otherserial'  => 'Other serial',
+         'uuid'         => 'UUID',
+         'ticket_tco'   => 'Ticket TCO',
+      ];
+      if (isset($special[$attribute])) {
+         return $special[$attribute];
+      }
+
+      $tokens = array_values(array_filter(
+         explode('_', $attribute),
+         static function ($token) {
+            return $token !== '';
+         }
+      ));
+      if (empty($tokens)) {
+         return $attribute;
+      }
+      if (count($tokens) > 1 && in_array(end($tokens), ['id', 'ids'], true)) {
+         // users_id / locations_ids: drop the suffix, singularize the noun.
+         array_pop($tokens);
+         $last = count($tokens) - 1;
+         $tokens[$last] = self::singularizeAttributeToken($tokens[$last]);
+      } else {
+         // users_id_tech: drop the inner id, singularize the preceding noun.
+         $idIndex = array_search('id', $tokens, true);
+         if ($idIndex !== false && $idIndex > 0 && $idIndex < count($tokens) - 1) {
+            $tokens[$idIndex - 1] = self::singularizeAttributeToken($tokens[$idIndex - 1]);
+            array_splice($tokens, $idIndex, 1);
+         }
+      }
+
+      $tokenLabels = [
+         'uuid'        => 'UUID',
+         'tco'         => 'TCO',
+         'ip'          => 'IP',
+         'mac'         => 'MAC',
+         'os'          => 'OS',
+         'url'         => 'URL',
+         'id'          => 'ID',
+         'num'         => 'Number',
+         'mod'         => 'Modified',
+         'lastupdater' => 'Last updater',
+         'firstname'   => 'First name',
+         'realname'    => 'Real name',
+      ];
+      $words = [];
+      foreach ($tokens as $token) {
+         $words[] = $tokenLabels[$token] ?? ucfirst($token);
+      }
+      return implode(' ', $words);
+   }
+
+   /**
+    * Editor label for an attribute: friendly label with the raw column as
+    * secondary reference, e.g. "Serial number (serial)" or, without a
+    * search-option label, "User (users_id)". Never duplicates the column
+    * reference when the label already carries it.
+    */
+   public static function formatAttributeLabel(string $attribute, ?string $label = null): string {
+      $attribute = strtolower(trim($attribute));
+      $label = trim((string)$label);
+      if ($attribute === '') {
+         return $label;
+      }
+      if ($label === '' || strcasecmp($label, $attribute) === 0) {
+         $label = self::humanizeAttributeName($attribute);
+      }
+      if (strpos($label, '(' . $attribute . ')') !== false) {
+         return $label;
+      }
+      return $label . ' (' . $attribute . ')';
+   }
+
+   /**
+    * Plain friendly label of an attribute (search-option label when known,
+    * otherwise the humanized column name), without the "(column)" suffix.
+    * Used for the accessible name of an untitled dynamic question (#17).
+    */
+   public static function getAttributeDisplayLabel(string $itemtype, string $attribute): string {
+      $attribute = strtolower(trim($attribute));
+      if ($attribute === '') {
+         return '';
+      }
+      if (trim($itemtype) !== '') {
+         $baseAttributes = self::getBaseAttributesForItemtype($itemtype, true);
+         if (isset($baseAttributes[$attribute])) {
+            $label = (string)$baseAttributes[$attribute];
+            $suffix = ' (' . $attribute . ')';
+            if (substr($label, -strlen($suffix)) === $suffix) {
+               $label = trim(substr($label, 0, -strlen($suffix)));
+            }
+            if ($label !== '') {
+               return $label;
+            }
+         }
+      }
+      return self::humanizeAttributeName($attribute);
+   }
+
+   /**
+    * Accessible name for a dynamic question (issue #17): the question title
+    * when set, otherwise the friendly label(s) of the configured
+    * attribute(s), otherwise the fallback (question type name).
+    *
+    * @param array<int,string> $attributeLabels
+    */
+   public static function buildAccessibleQuestionName(
+      string $questionName,
+      array $attributeLabels,
+      string $fallback = 'Dynamic field'
+   ): string {
+      $questionName = trim($questionName);
+      if ($questionName !== '') {
+         return $questionName;
+      }
+      $labels = [];
+      foreach ($attributeLabels as $label) {
+         $label = trim((string)$label);
+         if ($label !== '' && !in_array($label, $labels, true)) {
+            $labels[] = $label;
+         }
+      }
+      if (!empty($labels)) {
+         return implode(', ', $labels);
+      }
+      $fallback = trim($fallback);
+      return $fallback !== '' ? $fallback : 'Dynamic field';
+   }
+
+   /**
+    * Base catalog of attributes of an itemtype: attribute => editor label
+    * ("Friendly label (column)").
+    *
+    * Sensitive/system columns are always excluded. Internal columns
+    * (INTERNAL_COLUMNS) are excluded by default; pass $includeInternal only
+    * for the policy catalog (validating/referencing allow/deny rules) and
+    * label lookup. The displayable list for editors/runtime is
+    * getAttributesForItemtype(), which applies the attribute policy.
+    */
+   public static function getBaseAttributesForItemtype(string $itemtype, bool $includeInternal = false): array {
       global $DB;
 
-      $key = strtolower(ltrim(trim($itemtype), '\\'));
+      $key = strtolower(ltrim(trim($itemtype), '\\')) . ':' . ($includeInternal ? '1' : '0');
       if (array_key_exists($key, self::$baseAttributesCache)) {
          return self::$baseAttributesCache[$key];
       }
@@ -901,6 +1123,7 @@ class PluginDynamicfieldsHelper extends CommonDBTM
 
       $table      = $itemtype::getTable();
       $attributes = [];
+      $hasSearchOption = false;
 
       $instance = new $itemtype();
       if (method_exists($instance, 'getSearchOptions')) {
@@ -917,6 +1140,7 @@ class PluginDynamicfieldsHelper extends CommonDBTM
             if (($option['table'] ?? $table) !== $table) {
                continue;
             }
+            $hasSearchOption = true;
             if (isset($option['nosearch']) && $option['nosearch']) {
                continue;
             }
@@ -931,18 +1155,29 @@ class PluginDynamicfieldsHelper extends CommonDBTM
             if (in_array($field, self::SENSITIVE_COLUMNS) || in_array($field, self::SYSTEM_COLUMNS)) {
                continue;
             }
-            $attributes[$field] = (string)($option['name'] ?? $field);
+            if (!$includeInternal && self::isInternalAttribute($field)) {
+               continue;
+            }
+            $attributes[$field] = self::formatAttributeLabel(
+               $field,
+               isset($option['name']) ? (string)$option['name'] : null
+            );
          }
       }
 
-      if (count($attributes) === 0 && $DB->tableExists($table)) {
-         // Fallback: raw columns of the main table
+      if (!$hasSearchOption && is_object($DB) && $DB->tableExists($table)) {
+         // Fallback: raw columns of the main table, with humanized labels.
+         // Only when the itemtype exposes no main-table search option at
+         // all; filtered search options must not resurrect raw columns.
          foreach ($DB->listFields($table) as $col => $spec) {
             $col = strtolower($col);
             if (in_array($col, self::SENSITIVE_COLUMNS) || in_array($col, self::SYSTEM_COLUMNS)) {
                continue;
             }
-            $attributes[$col] = $col;
+            if (!$includeInternal && self::isInternalAttribute($col)) {
+               continue;
+            }
+            $attributes[$col] = self::formatAttributeLabel($col);
          }
       }
 
@@ -956,7 +1191,10 @@ class PluginDynamicfieldsHelper extends CommonDBTM
       if (array_key_exists($key, self::$attributesCache)) {
          return self::$attributesCache[$key];
       }
-      $baseAttributes = self::getBaseAttributesForItemtype($itemtype);
+      // Start from the catalog including internal columns; the policy
+      // filter below keeps an internal column only when an allow rule
+      // explicitly releases it for this profile.
+      $baseAttributes = self::getBaseAttributesForItemtype($itemtype, true);
       $attributes = [];
       foreach ($baseAttributes as $attribute => $label) {
          if (self::isAttributeAllowedByPolicy($itemtype, $attribute, $profileId)) {
@@ -1009,8 +1247,14 @@ class PluginDynamicfieldsHelper extends CommonDBTM
          return $empty;
       }
 
-      // Defense-in-depth: never disclose sensitive or system columns
+      // Defense-in-depth: never disclose sensitive or system columns, and
+      // disclose internal columns only when the policy explicitly allows
+      // them for the current profile.
       if (in_array($attribute, self::SENSITIVE_COLUMNS) || in_array($attribute, self::SYSTEM_COLUMNS)) {
+         return $empty;
+      }
+      if (self::isInternalAttribute($attribute)
+          && !self::isAttributeAllowedByPolicy($itemtype, $attribute)) {
          return $empty;
       }
 
