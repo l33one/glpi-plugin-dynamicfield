@@ -817,8 +817,42 @@ class PluginDynamicfieldsHelper extends CommonDBTM
       if (!self::areAllowedDynamicAttributes($itemtype, $attributes)) {
          return $empty;
       }
-      $itemsId = self::extractItemsIdFromAnswer($answers[$sourceId] ?? $answers[(string)$sourceId] ?? null);
+      $itemsId = self::extractItemsIdFromAnswer(self::extractSourceAnswer($answers, $sourceId));
       return self::resolveConfiguredValue($itemtype, $itemsId, $config);
+   }
+
+   /**
+    * Extract the source question answer from a request/answers payload.
+    *
+    * GLPI 11 native forms name end-user inputs `answers_<question_id>`
+    * (optionally `answers_<question_id>[items_id]`), so the submitted
+    * payload carries flat `answers_<id>` keys — not an `answers` array.
+    * Accept both shapes (and a nested `answers` array) for robustness.
+    */
+   public static function extractSourceAnswer(array $payload, int $sourceQuestionId): mixed {
+      $flatKey = 'answers_' . $sourceQuestionId;
+      if (array_key_exists($flatKey, $payload)) {
+         return $payload[$flatKey];
+      }
+      $answers = $payload['answers'] ?? null;
+      if (is_array($answers)) {
+         if (array_key_exists($flatKey, $answers)) {
+            return $answers[$flatKey];
+         }
+         if (array_key_exists($sourceQuestionId, $answers)) {
+            return $answers[$sourceQuestionId];
+         }
+         if (array_key_exists((string)$sourceQuestionId, $answers)) {
+            return $answers[(string)$sourceQuestionId];
+         }
+      }
+      if (array_key_exists($sourceQuestionId, $payload)) {
+         return $payload[$sourceQuestionId];
+      }
+      if (array_key_exists((string)$sourceQuestionId, $payload)) {
+         return $payload[(string)$sourceQuestionId];
+      }
+      return null;
    }
 
    public static function extractItemsIdFromAnswer(mixed $answer): int {
@@ -834,6 +868,14 @@ class PluginDynamicfieldsHelper extends CommonDBTM
          }
          if (isset($answer['value'])) {
             return self::extractItemsIdFromAnswer($answer['value']);
+         }
+         // Prepared item answers can arrive as a list, e.g.
+         // [['itemtype' => 'Computer', 'items_id' => 42]].
+         foreach ($answer as $entry) {
+            $itemsId = self::extractItemsIdFromAnswer($entry);
+            if ($itemsId > 0) {
+               return $itemsId;
+            }
          }
          return 0;
       }

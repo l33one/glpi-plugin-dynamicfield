@@ -223,11 +223,11 @@ class PluginDynamicfieldsQuestiontype11 extends AbstractQuestionType
 
       $itemsId = 0;
       // Prefer source answer from request payload (server-side recomputation, issue #1).
-      $requestAnswers = $_POST['answers'] ?? $_REQUEST['answers'] ?? [];
-      if (is_array($requestAnswers)) {
-         $sourceAnswer = $requestAnswers[$sourceId] ?? $requestAnswers[(string)$sourceId] ?? null;
-         $itemsId = PluginDynamicfieldsHelper::extractItemsIdFromAnswer($sourceAnswer);
-      }
+      // GLPI 11 names inputs `answers_<id>`, so look for the flat key first
+      // (issue #13: reading only $_POST['answers'] always resolved empty).
+      $sourceAnswer = PluginDynamicfieldsHelper::extractSourceAnswer($_POST, $sourceId)
+         ?? PluginDynamicfieldsHelper::extractSourceAnswer($_REQUEST, $sourceId);
+      $itemsId = PluginDynamicfieldsHelper::extractItemsIdFromAnswer($sourceAnswer);
       // Fallback: some callers may pass the source id in the answer payload.
       if ($itemsId <= 0 && is_array($answer)) {
          $itemsId = PluginDynamicfieldsHelper::extractItemsIdFromAnswer($answer['source_items_id'] ?? $answer['items_id'] ?? $answer['value'] ?? null);
