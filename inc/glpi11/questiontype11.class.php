@@ -274,14 +274,14 @@ JS;
    }
 
    /**
-    * @return array<int,string>
+    * @return array<int,array{id:int,label:string,section:string}>
     */
-   public function getSourceQuestionsForForm(int $formId, int $currentQuestionId = 0): array {
+   public function getSourceQuestionRowsForForm(int $formId, int $currentQuestionId = 0): array {
       static $cache = [];
 
-      $options = [];
+      $rows = [];
       if ($formId <= 0) {
-         return $options;
+         return $rows;
       }
 
       $cacheKey = $formId . ':' . $currentQuestionId;
@@ -296,6 +296,7 @@ JS;
             'glpi_forms_questions.name',
             'glpi_forms_questions.type',
             'glpi_forms_questions.extra_data',
+            'glpi_forms_sections.name AS section_name',
          ],
          'FROM' => 'glpi_forms_questions',
          'INNER JOIN' => [
@@ -330,10 +331,25 @@ JS;
          if ($itemtype !== '' && class_exists($itemtype)) {
             $label = sprintf('[%s] %s', $itemtype::getTypeName(1), $q['name']);
          }
-         $options[$qid] = $label;
+         $rows[] = [
+            'id' => $qid,
+            'label' => $label,
+            'section' => (string)($q['section_name'] ?? ''),
+         ];
       }
 
-      return $cache[$cacheKey] = $options;
+      return $cache[$cacheKey] = $rows;
+   }
+
+   /**
+    * @return array<int,string>
+    */
+   public function getSourceQuestionsForForm(int $formId, int $currentQuestionId = 0): array {
+      $options = [];
+      foreach ($this->getSourceQuestionRowsForForm($formId, $currentQuestionId) as $row) {
+         $options[(int)$row['id']] = (string)$row['label'];
+      }
+      return $options;
    }
 
    private function getItemtypeFromQuestionRow(array $q): string {

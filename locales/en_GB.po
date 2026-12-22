@@ -140,3 +140,96 @@ msgstr "Only \"GLPI object\" and \"Dropdown\" questions can be used as source."
 
 msgid "Requires the Formcreator patch (see the README for installation)."
 msgstr "Requires the Formcreator patch (see the README for installation)."
+
+msgid "Select a question..."
+msgstr "Select a question..."
+
+msgid "Select one or more attributes..."
+msgstr "Select one or more attributes..."
+
+msgid "Loading..."
+msgstr "Loading..."
+
+msgid "Could not load options."
+msgstr "Could not load options."
+
+msgid "Source question changed. Review the selected attributes."
+msgstr "Source question changed. Review the selected attributes."
+
+msgid "No compatible source question found before this field."
+msgstr "No compatible source question found before this field."
+
+msgid "Attributes loaded."
+msgstr "Attributes loaded."
+
+msgid "Search source question..."
+msgstr "Search source question..."
+
+msgid "You can add multiple dynamic fields in sequence: each one may use the same earlier source question and combine attributes with a separator, fallback or template."
+msgstr "You can add multiple dynamic fields in sequence: each one may use the same earlier source question and combine attributes with a separator, fallback or template."
+
+msgid "Attributes to display"
+msgstr "Attributes to display"
+
+msgid "Separator"
+msgstr "Separator"
+
+msgid "Fallback value"
+msgstr "Fallback value"
+
+msgid "Template (optional)"
+msgstr "Template (optional)"
+
+msgid "Attribute policy"
+msgstr "Attribute policy"
+
+msgid "All profiles"
+msgstr "All profiles"
+
+msgid "Allow attributes"
+msgstr "Allow attributes"
+
+msgid "Deny attributes"
+msgstr "Deny attributes"
+
+msgid "Profile"
+msgstr "Profile"
+
+msgid "Itemtype"
+msgstr "Itemtype"
+
+msgid "Save"
+msgstr "Save"
+
+msgid "Remove"
+msgstr "Remove"
+
+msgid "Attribute policy saved."
+msgstr "Attribute policy saved."
+
+msgid "Attribute policy rule removed."
+msgstr "Attribute policy rule removed."
+
+msgid "Invalid itemtype."
+msgstr "Invalid itemtype."
+
+msgid "Invalid profile."
+msgstr "Invalid profile."
+
+msgid "Invalid attribute \"%1$s\" for itemtype %2$s."
+msgstr "Invalid attribute \"%1$s\" for itemtype %2$s."
+
+msgid "Restrict which attributes can be displayed by dynamic fields. Deny rules take precedence, allow rules restrict the available attributes, and profile rules are combined with the global rules for the active profile. Sensitive/PII columns remain blocked by default."
+msgstr "Restrict which attributes can be displayed by dynamic fields. Deny rules take precedence, allow rules restrict the available attributes, and profile rules are combined with the global rules for the active profile. Sensitive/PII columns remain blocked by default."
+
+msgid "No attribute policy rules configured. All non-sensitive attributes remain available by default."
+msgstr "No attribute policy rules configured. All non-sensitive attributes remain available by default."
+
+msgid "Use comma-separated attribute names. Leave both lists empty to remove a rule."
+msgstr "Use comma-separated attribute names. Leave both lists empty to remove a rule."
+
+msgid "Filled automatically from the source question."
+msgstr "Filled automatically from the source question."
+
+msgid "GLPI 11 form API not found."
+msgstr "GLPI 11 form API not found."

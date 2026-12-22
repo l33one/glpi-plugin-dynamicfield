@@ -47,11 +47,45 @@
     return new URLSearchParams(window.location.search).get('id') || '';
   }
 
-  function fillOptions(select, placeholder, items) {
+  function getStr(root, key, fallback) {
+    var datasetKey = {
+      selectQuestion: 'strSelectQuestion',
+      selectAttributes: 'strSelectAttributes',
+      loading: 'strLoading',
+      error: 'strError',
+      sourceChanged: 'strSourceChanged',
+      noOptions: 'strNoOptions',
+      attributesLoaded: 'strAttributesLoaded'
+    }[key];
+    var value = datasetKey && root && root.dataset ? root.dataset[datasetKey] : '';
+    return value || fallback;
+  }
+
+  function setFeedback(root, text, isError) {
+    var feedback = root ? root.querySelector('[data-df-admin-feedback]') : null;
+    if (!feedback) return;
+    feedback.textContent = text || '';
+    feedback.classList.toggle('text-danger', !!isError);
+    feedback.classList.toggle('text-muted', !isError);
+  }
+
+  function appendOptions(parent, items) {
+    (items || []).forEach(function (item) {
+      var option = document.createElement('option');
+      option.value = item.value;
+      option.textContent = item.label;
+      parent.appendChild(option);
+    });
+  }
+
+  function fillOptions(select, placeholder, items, preserveSelection) {
     var isMultiple = !!select.multiple;
-    var selectedValues = isMultiple
-      ? Array.prototype.map.call(select.selectedOptions, function (o) { return o.value; })
-      : [select.value];
+    var selectedValues = [];
+    if (preserveSelection !== false) {
+      selectedValues = isMultiple
+        ? Array.prototype.map.call(select.selectedOptions, function (o) { return o.value; })
+        : [select.value];
+    }
     select.innerHTML = '';
     var first = null;
     if (!isMultiple) {
@@ -60,12 +94,29 @@
       first.textContent = placeholder;
       select.appendChild(first);
     }
+
+    var groups = [];
+    var byGroup = Object.create(null);
     (items || []).forEach(function (item) {
-      var option = document.createElement('option');
-      option.value = item.value;
-      option.textContent = item.label;
-      select.appendChild(option);
+      var group = item.group || '';
+      if (!byGroup[group]) {
+        byGroup[group] = {label: group, items: []};
+        groups.push(byGroup[group]);
+      }
+      byGroup[group].items.push(item);
     });
+    var useGroups = groups.length > 1 || (groups.length === 1 && groups[0].label !== '');
+    if (useGroups) {
+      groups.forEach(function (group) {
+        var optgroup = document.createElement('optgroup');
+        optgroup.label = group.label;
+        appendOptions(optgroup, group.items);
+        select.appendChild(optgroup);
+      });
+    } else {
+      appendOptions(select, items || []);
+    }
+
     if (isMultiple) {
       Array.prototype.forEach.call(select.options, function (o) {
         o.selected = selectedValues.indexOf(o.value) !== -1;
@@ -77,39 +128,82 @@
     }
   }
 
+  function filterSourceOptions(source, query) {
+    var needle = (query || '').trim().toLowerCase();
+    var groups = source.querySelectorAll('optgroup');
+    if (groups.length === 0) {
+      Array.prototype.forEach.call(source.options, function (option) {
+        if (option.value === '0') {
+          option.hidden = false;
+          return;
+        }
+        option.hidden = needle !== '' && option.textContent.toLowerCase().indexOf(needle) === -1;
+      });
+      return;
+    }
+    Array.prototype.forEach.call(groups, function (group) {
+      var hasVisible = false;
+      Array.prototype.forEach.call(group.querySelectorAll('option'), function (option) {
+        var visible = needle === '' || option.textContent.toLowerCase().indexOf(needle) !== -1 || group.label.toLowerCase().indexOf(needle) !== -1;
+        option.hidden = !visible;
+        hasVisible = hasVisible || visible;
+      });
+      group.hidden = !hasVisible;
+    });
+  }
+
   async function refreshAdminSourceQuestions(root, source) {
     var ajaxUrl = root.dataset.ajaxUrl;
     var formId = getCurrentFormId();
     if (!ajaxUrl || !formId) return;
     var questionId = root.dataset.questionId || '0';
-    var placeholder = source.options.length > 0 ? source.options[0].textContent : 'Select a question...';
+    var placeholder = getStr(root, 'selectQuestion', 'Select a question...');
+    var search = root.querySelector('[data-df-source-search]');
     try {
       var url = ajaxUrl + '?action=get_source_questions_glpi11'
         + '&form_id=' + encodeURIComponent(formId)
         + '&question_id=' + encodeURIComponent(questionId);
       var data = await fetchJson(url, root);
-      fillOptions(source, placeholder, data.questions || []);
+      fillOptions(source, placeholder, data.questions || [], true);
+      if (search && search.value) filterSourceOptions(source, search.value);
+      if ((data.questions || []).length === 0) {
+        setFeedback(root, getStr(root, 'noOptions', 'No compatible source question found before this field.'), true);
+      }
     } catch (e) {
+      setFeedback(root, getStr(root, 'error', 'Could not load options.'), true);
     }
   }
 
-  async function refreshAdminAttributes(root, source, attr) {
+  async function refreshAdminAttributes(root, source, attr, sourceChanged) {
     var ajaxUrl = root.dataset.ajaxUrl;
     if (!ajaxUrl) return;
-    var placeholder = attr.options.length > 0 ? attr.options[0].textContent : 'Select an attribute...';
+    var placeholder = getStr(root, 'selectAttributes', 'Select one or more attributes...');
     if (!source.value || source.value === '0') {
-      fillOptions(attr, placeholder, []);
+      fillOptions(attr, placeholder, [], false);
+      setFeedback(root, sourceChanged ? getStr(root, 'sourceChanged', 'Source question changed. Review the selected attributes.') : '', false);
       return;
     }
-    attr.innerHTML = '<option value="">...</option>';
+    setFeedback(root, getStr(root, 'loading', 'Loading...'), false);
+    fillOptions(attr, placeholder, [], false);
+    attr.disabled = true;
     try {
       var questionId = root.dataset.questionId || '0';
       var url = ajaxUrl + '?action=get_attributes_glpi11&source_question_id=' + encodeURIComponent(source.value)
         + '&question_id=' + encodeURIComponent(questionId);
       var data = await fetchJson(url, root);
-      fillOptions(attr, placeholder, data.attributes || []);
+      attr.disabled = false;
+      fillOptions(attr, placeholder, data.attributes || [], false);
+      if ((data.attributes || []).length === 0) {
+        setFeedback(root, getStr(root, 'noOptions', 'No compatible source question found before this field.'), true);
+      } else {
+        setFeedback(root, sourceChanged
+          ? getStr(root, 'sourceChanged', 'Source question changed. Review the selected attributes.')
+          : getStr(root, 'attributesLoaded', 'Attributes loaded.'), false);
+      }
     } catch (e) {
-      fillOptions(attr, placeholder, []);
+      attr.disabled = false;
+      fillOptions(attr, placeholder, [], false);
+      setFeedback(root, getStr(root, 'error', 'Could not load options.'), true);
     }
   }
 
@@ -118,13 +212,19 @@
     initializedAdminFields.add(root);
     var source = root.querySelector('[data-df-source-select]');
     var attr = root.querySelector('[data-df-attribute-select]');
+    var search = root.querySelector('[data-df-source-search]');
     if (!source || !attr) return;
     source.addEventListener('change', function () {
-      refreshAdminAttributes(root, source, attr);
+      refreshAdminAttributes(root, source, attr, true);
     });
     source.addEventListener('focus', function () {
       refreshAdminSourceQuestions(root, source);
     });
+    if (search) {
+      search.addEventListener('input', function () {
+        filterSourceOptions(source, search.value);
+      });
+    }
     if (source.options.length <= 1) {
       refreshAdminSourceQuestions(root, source);
     }

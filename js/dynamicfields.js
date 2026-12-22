@@ -109,6 +109,9 @@
       // make sure the parameter is rendered as _parameters[dynamic][...].
       var $fieldtype = $select.closest('form').find('select[name="fieldtype"]');
       var fieldtype = $fieldtype.length ? $fieldtype.val() : 'dynamic';
+      var loadingText = $wrapper.attr('data-str-loading') || 'Loading...';
+      var errorText = $wrapper.attr('data-str-error') || 'Could not load options.';
+      var sourceChangedText = $wrapper.attr('data-str-source-changed') || '';
 
       if (!sourceQuestionId) {
          // Keep the parameter present in the submitted form
@@ -121,6 +124,8 @@
          }));
          return;
       }
+
+      $container.html($('<span>', {'class': 'text-muted small'}).text(loadingText));
 
       $.ajax({
          url: ajaxUrl,
@@ -140,6 +145,10 @@
          },
          success: function (html) {
             $container.replaceWith(html);
+            var $newContainer = $('#plugin_dynamicfields_attribute_parameter_' + questionId);
+            if ($newContainer.length && sourceChangedText) {
+               $newContainer.append($('<span>', {'class': 'text-muted small d-block'}).text(sourceChangedText));
+            }
          },
          error: function () {
             // Keep the parameter present so the question can still be saved.
@@ -149,6 +158,7 @@
                name: $container.data('param-name'),
                value: ''
             }));
+            $container.append($('<span>', {'class': 'text-danger small d-block'}).text(errorText));
          }
       });
    };

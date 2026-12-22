@@ -46,6 +46,13 @@ df_assert_same(200, $r['status'], 'AJAX accepts valid CSRF token');
 $data = df_http_json($r);
 $sourceIds = array_map(static function ($q) { return (int)($q['value'] ?? 0); }, $data['questions'] ?? []);
 df_assert_true(in_array($fixture['source_id'], $sourceIds, true), 'valid AJAX lists fixture source question');
+$sourceGroups = [];
+foreach ($data['questions'] ?? [] as $questionRow) {
+   if ((int)($questionRow['value'] ?? 0) === $fixture['source_id']) {
+      $sourceGroups[] = (string)($questionRow['group'] ?? '');
+   }
+}
+df_assert_same(['Section'], $sourceGroups, 'valid AJAX returns source question section group');
 
 $attributesUrl = $ajaxUrl . '?action=get_attributes_glpi11&source_question_id=' . $fixture['source_id'];
 $r = df_http_request($attributesUrl, $admin['cookie'], 'GET', null, $validHeaders);

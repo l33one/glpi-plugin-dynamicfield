@@ -7,9 +7,20 @@
    data-ajax-url="{{ ajax_url }}"
    data-csrf-token="{{ csrf_token }}"
    data-question-id="{{ question ? question.id : 0 }}"
+   data-str-select-question="{{ __('Select a question...', 'dynamicfields') }}"
+   data-str-select-attributes="{{ __('Select one or more attributes...', 'dynamicfields') }}"
+   data-str-loading="{{ __('Loading...', 'dynamicfields') }}"
+   data-str-error="{{ __('Could not load options.','dynamicfields') }}"
+   data-str-source-changed="{{ __('Source question changed. Review the selected attributes.','dynamicfields') }}"
+   data-str-no-options="{{ __('No compatible source question found before this field.','dynamicfields') }}"
+   data-str-attributes-loaded="{{ __('Attributes loaded.','dynamicfields') }}"
 >
+   <div class="w-100 small text-muted" data-df-admin-help="1">
+      {{ __('You can add multiple dynamic fields in sequence: each one may use the same earlier source question and combine attributes with a separator, fallback or template.', 'dynamicfields') }}
+   </div>
    <div class="flex-grow-1">
       <label class="form-label mb-1">{{ __('Source question', 'dynamicfields') }}</label>
+      <input type="search" class="form-control form-control-sm mb-1" data-df-source-search="1" placeholder="{{ __('Search source question...', 'dynamicfields') }}">
       <select class="form-select" name="extra_data[source_question_id]" data-df-source-select="1">
          <option value="0">{{ __('Select a question...', 'dynamicfields') }}</option>
          {% for qid, qlabel in source_questions %}
@@ -37,4 +48,5 @@
       <label class="form-label mb-1">{{ __('Template (optional)', 'dynamicfields') }}</label>
       <input type="text" class="form-control" name="extra_data[template]" value="{{ template }}" maxlength="500" placeholder="{name} - {serial}">
    </div>
+   <div class="w-100 small" data-df-admin-feedback="1" aria-live="polite"></div>
 </div>

@@ -18,7 +18,10 @@
 <div id="plugin_dynamicfields_source_question_{{ question_id }}"
      data-question-id="{{ question_id }}"
      data-ajax-url="{{ ajax_url }}"
-     data-csrf-token="{{ csrf_token }}">
+     data-csrf-token="{{ csrf_token }}"
+     data-str-loading="{{ __('Loading...', 'dynamicfields') }}"
+     data-str-error="{{ __('Could not load options.', 'dynamicfields') }}"
+     data-str-source-changed="{{ __('Source question changed. Review the selected attributes.', 'dynamicfields') }}">
     {{ fields.dropdownArrayField(
         name,
         value,

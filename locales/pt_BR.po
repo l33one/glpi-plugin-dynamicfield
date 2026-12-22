@@ -140,3 +140,96 @@ msgstr "Apenas questões do tipo \"Objeto do GLPI\" e \"Lista suspensa\" podem s
 
 msgid "Requires the Formcreator patch (see the README for installation)."
 msgstr "Requer o patch no Formcreator (veja o README para instalação)."
+
+msgid "Select a question..."
+msgstr "Selecione uma questão..."
+
+msgid "Select one or more attributes..."
+msgstr "Selecione um ou mais atributos..."
+
+msgid "Loading..."
+msgstr "Carregando..."
+
+msgid "Could not load options."
+msgstr "Não foi possível carregar as opções."
+
+msgid "Source question changed. Review the selected attributes."
+msgstr "Questão de origem alterada. Revise os atributos selecionados."
+
+msgid "No compatible source question found before this field."
+msgstr "Nenhuma questão de origem compatível encontrada antes deste campo."
+
+msgid "Attributes loaded."
+msgstr "Atributos carregados."
+
+msgid "Search source question..."
+msgstr "Pesquisar questão de origem..."
+
+msgid "You can add multiple dynamic fields in sequence: each one may use the same earlier source question and combine attributes with a separator, fallback or template."
+msgstr "Você pode adicionar vários campos dinâmicos em sequência: cada um pode usar a mesma questão de origem anterior e combinar atributos com separador, fallback ou template."
+
+msgid "Attributes to display"
+msgstr "Atributos a exibir"
+
+msgid "Separator"
+msgstr "Separador"
+
+msgid "Fallback value"
+msgstr "Valor padrão (fallback)"
+
+msgid "Template (optional)"
+msgstr "Template (opcional)"
+
+msgid "Attribute policy"
+msgstr "Política de atributos"
+
+msgid "All profiles"
+msgstr "Todos os perfis"
+
+msgid "Allow attributes"
+msgstr "Atributos permitidos"
+
+msgid "Deny attributes"
+msgstr "Atributos bloqueados"
+
+msgid "Profile"
+msgstr "Perfil"
+
+msgid "Itemtype"
+msgstr "Tipo de item"
+
+msgid "Save"
+msgstr "Salvar"
+
+msgid "Remove"
+msgstr "Remover"
+
+msgid "Attribute policy saved."
+msgstr "Política de atributos salva."
+
+msgid "Attribute policy rule removed."
+msgstr "Regra da política de atributos removida."
+
+msgid "Invalid itemtype."
+msgstr "Tipo de item inválido."
+
+msgid "Invalid profile."
+msgstr "Perfil inválido."
+
+msgid "Invalid attribute \"%1$s\" for itemtype %2$s."
+msgstr "Atributo \"%1$s\" inválido para o tipo de item %2$s."
+
+msgid "Restrict which attributes can be displayed by dynamic fields. Deny rules take precedence, allow rules restrict the available attributes, and profile rules are combined with the global rules for the active profile. Sensitive/PII columns remain blocked by default."
+msgstr "Restrinja quais atributos podem ser exibidos pelos campos dinâmicos. Regras de bloqueio têm precedência, regras de permissão restringem os atributos disponíveis e regras de perfil são combinadas com as regras globais do perfil ativo. Colunas sensíveis/PII continuam bloqueadas por padrão."
+
+msgid "No attribute policy rules configured. All non-sensitive attributes remain available by default."
+msgstr "Nenhuma regra de política de atributos configurada. Todos os atributos não sensíveis continuam disponíveis por padrão."
+
+msgid "Use comma-separated attribute names. Leave both lists empty to remove a rule."
+msgstr "Use nomes de atributos separados por vírgula. Deixe as duas listas vazias para remover uma regra."
+
+msgid "Filled automatically from the source question."
+msgstr "Preenchido automaticamente a partir da questão de origem."
+
+msgid "GLPI 11 form API not found."
+msgstr "API de formulários do GLPI 11 não encontrada."

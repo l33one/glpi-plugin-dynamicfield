@@ -249,8 +249,12 @@ function getSourceQuestionsGlpi11() {
 
    if (class_exists('PluginDynamicfieldsQuestiontype11')) {
       $questionType = new PluginDynamicfieldsQuestiontype11();
-      foreach ($questionType->getSourceQuestionsForForm($formId, $questionId) as $id => $label) {
-         $out['questions'][] = ['value' => $id, 'label' => $label];
+      foreach ($questionType->getSourceQuestionRowsForForm($formId, $questionId) as $row) {
+         $out['questions'][] = [
+            'value' => (int)$row['id'],
+            'label' => (string)$row['label'],
+            'group' => (string)$row['section'],
+         ];
       }
    }
 
