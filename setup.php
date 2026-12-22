@@ -49,6 +49,10 @@ function plugin_init_dynamicfields() {
 }
 
 function plugin_version_dynamicfields() {
+   // GLPI compatibility: min 10.0.0 / max 12.0, where 'max' is an exclusive
+   // upper bound in GLPI plugin requirements, i.e. GLPI 10.x and 11.x.
+   // This is equivalent to dynamicfields.xml declaring the catalog
+   // compatibilities ~10.0.0 and ~11.0.0 for version 2.0.0.
    $requirements = [
       'glpi' => [
          'min' => '10.0.0',
@@ -73,7 +77,7 @@ function plugin_version_dynamicfields() {
       'version'      => PLUGIN_DYNAMICFIELDS_VERSION,
       'author'       => 'Leewan Meneses',
       'license'      => 'GPLv2+',
-      'homepage'     => '',
+      'homepage'     => 'https://github.com/l33one/glpi-plugin-dynamicfield',
       'requirements' => $requirements,
    ];
 }
