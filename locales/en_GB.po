@@ -233,3 +233,39 @@ msgstr "Filled automatically from the source question."
 
 msgid "GLPI 11 form API not found."
 msgstr "GLPI 11 form API not found."
+
+msgid "GLPI 11 native · GLPI 10 + Formcreator"
+msgstr "GLPI 11 native · GLPI 10 + Formcreator"
+
+msgid "Adds the \"Dynamic field\" question type to GLPI 11 native forms and, on GLPI 10, to Formcreator forms (legacy): a read-only field that is filled automatically from an attribute of a previous question (item/GLPI object or dropdown) of the same form."
+msgstr "Adds the \"Dynamic field\" question type to GLPI 11 native forms and, on GLPI 10, to Formcreator forms (legacy): a read-only field that is filled automatically from an attribute of a previous question (item/GLPI object or dropdown) of the same form."
+
+msgid "Creating a dynamic field on GLPI 11 (native forms)"
+msgstr "Creating a dynamic field on GLPI 11 (native forms)"
+
+msgid "In Administration > Forms, open (or create) a form and edit its questions."
+msgstr "In Administration > Forms, open (or create) a form and edit its questions."
+
+msgid "Add the source question first: an item or dropdown question located before the dynamic field (e.g. a Computer item, with the question \"Which computer?\")."
+msgstr "Add the source question first: an item or dropdown question located before the dynamic field (e.g. a Computer item, with the question \"Which computer?\")."
+
+msgid "Add another question, choose the \"Short answer\" category and then the \"Dynamic field\" question type."
+msgstr "Add another question, choose the \"Short answer\" category and then the \"Dynamic field\" question type."
+
+msgid "Set its parameters: \"Source question\" (the previous item/dropdown question) and the attributes to display (see below)."
+msgstr "Set its parameters: \"Source question\" (the previous item/dropdown question) and the attributes to display (see below)."
+
+msgid "Save the form. No Formcreator and no patch are required on GLPI 11."
+msgstr "Save the form. No Formcreator and no patch are required on GLPI 11."
+
+msgid "Creating a dynamic field on GLPI 10 + Formcreator (legacy)"
+msgstr "Creating a dynamic field on GLPI 10 + Formcreator (legacy)"
+
+msgid "It is the previous question of the form that \"provides\" the object. The list shows only compatible questions (item/GLPI object or Dropdown) located before the dynamic field, in the format:"
+msgstr "It is the previous question of the form that \"provides\" the object. The list shows only compatible questions (item/GLPI object or Dropdown) located before the dynamic field, in the format:"
+
+msgid "Only item (\"GLPI object\") and \"Dropdown\" questions can be used as source."
+msgstr "Only item (\"GLPI object\") and \"Dropdown\" questions can be used as source."
+
+msgid "On GLPI 10, the Formcreator patch is required (see the README for installation); on GLPI 11 native forms, no patch is required."
+msgstr "On GLPI 10, the Formcreator patch is required (see the README for installation); on GLPI 11 native forms, no patch is required."
