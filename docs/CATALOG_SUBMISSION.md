@@ -25,7 +25,12 @@ Estado já preparado no repositório:
   repositório.
 - README cobrindo os dois modos: GLPI 11 nativo (sem patch) e
   GLPI 10/Formcreator legado (com patch).
-- CI (`.github/workflows/ci.yml`): `php -l` em todos os PHP (8.1/8.2), teste
+- CI pronta em `docs/ci.yml` (**pendente de ativação**: mover para
+  `.github/workflows/ci.yml` — a integração do GitHub usada no PR retornou
+  `403 Resource not accessible by integration` ao tentar criar o arquivo em
+  `.github/workflows/`, por falta da permissão `workflows`):
+  `mkdir -p .github/workflows && git mv docs/ci.yml .github/workflows/ci.yml`.
+  O workflow roda `php -l` em todos os PHP (8.1/8.2), teste
   sem GLPI (`tests/i18n-ux-test.php`) e verificação de locales (`.mo`
   recompilado dos `.po`; falha se desatualizado). A suíte completa
   `php tests/run-tests.php` exige GLPI instalado + banco (e HTTP nos testes

@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-tests:
+    name: PHP ${{ matrix.php-version }} - lint, testes sem GLPI e locales
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version: ['8.1', '8.2']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP ${{ matrix.php-version }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-version }}
+          coverage: none
+
+      - name: PHP syntax check (php -l em todos os arquivos PHP)
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail=0
+          while IFS= read -r -d '' file; do
+            if ! php -l "$file" > /dev/null; then
+              echo "::error file=$file::php -l failed"
+              php -l "$file" || true
+              fail=1
+            fi
+          done < <(find . -path ./.git -prune -o -type f -name '*.php' -print0)
+          exit "$fail"
+
+      # A suite completa (php tests/run-tests.php) e de integracao: todos os
+      # testes, exceto i18n-ux-test.php, chamam df_test_boot(), que exige um
+      # GLPI 10/11 instalado (vendor/autoload.php + config_db.php + banco) e,
+      # nos testes http-*, um GLPI acessivel via HTTP com usuario de teste.
+      # Sem um GLPI no runner, run-tests.php falharia por ambiente, nao por
+      # regressao. Por isso o CI roda apenas o teste que nao precisa de GLPI;
+      # a suite completa deve ser rodada no container/ambiente com GLPI:
+      #   php tests/run-tests.php
+      - name: Testes sem GLPI (i18n/UX)
+        run: php tests/i18n-ux-test.php
+
+      - name: Verificar locales (.mo recompilado a partir dos .po)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 locales/compile_mo.py locales/*.po
+          if ! git diff --exit-code -- locales/*.mo; then
+            echo "::error::locales/*.mo desatualizado em relacao aos .po."
+            echo "Recompile com: python3 locales/compile_mo.py locales/*.po"
+            echo "e commite os .mo atualizados."
+            exit 1
+          fi
