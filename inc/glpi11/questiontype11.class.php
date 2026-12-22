@@ -174,9 +174,34 @@ class PluginDynamicfieldsQuestiontype11 extends AbstractQuestionType
          $template = $config->getTemplate();
       }
 
+      // Accessible name (issue #17): an untitled question must not render
+      // a field without a name. Fall back to the friendly label(s) of the
+      // configured attribute(s). This does not rename the question: GLPI
+      // owns the question title shown in the ticket summary, so existing
+      // untitled questions should still be renamed in the editor.
+      $attributeLabels = [];
+      if (trim((string)($question->fields['name'] ?? '')) === '') {
+         $dynamicConfig = PluginDynamicfieldsHelper::getGlpi11DynamicConfigFromQuestion($question);
+         foreach ($selectedAttributes as $selectedAttribute) {
+            $label = PluginDynamicfieldsHelper::getAttributeDisplayLabel(
+               (string)($dynamicConfig['itemtype'] ?? ''),
+               (string)$selectedAttribute
+            );
+            if ($label !== '') {
+               $attributeLabels[] = $label;
+            }
+         }
+      }
+      $accessibleName = PluginDynamicfieldsHelper::buildAccessibleQuestionName(
+         (string)($question->fields['name'] ?? ''),
+         $attributeLabels,
+         __('Dynamic field', 'dynamicfields')
+      );
+
       $twig = TemplateRenderer::getInstance();
       return $twig->render('@dynamicfields/questiontype/end_user.html.twig', [
          'question'            => $question,
+         'accessible_name'     => $accessibleName,
          'source_question_id'  => $sourceId,
          'attribute'           => $attribute,
          'selected_attributes' => $selectedAttributes,
@@ -188,6 +213,10 @@ class PluginDynamicfieldsQuestiontype11 extends AbstractQuestionType
       ]);
    }
 
+   // Note: formatRawAnswer() only formats the answer value. The question
+   // title printed next to it in the ticket is GLPI's, so an untitled
+   // question can only be fixed by renaming it in the editor; the
+   // accessible-name fallback in renderEndUserTemplate() covers the form.
    public function formatRawAnswer(mixed $answer, Question $question): string {
       if (is_array($answer)) {
          $answer = $answer['value'] ?? reset($answer);

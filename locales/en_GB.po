@@ -219,11 +219,11 @@ msgstr "Invalid profile."
 msgid "Invalid attribute \"%1$s\" for itemtype %2$s."
 msgstr "Invalid attribute \"%1$s\" for itemtype %2$s."
 
-msgid "Restrict which attributes can be displayed by dynamic fields. Deny rules take precedence, allow rules restrict the available attributes, and profile rules are combined with the global rules for the active profile. Sensitive/PII columns remain blocked by default."
-msgstr "Restrict which attributes can be displayed by dynamic fields. Deny rules take precedence, allow rules restrict the available attributes, and profile rules are combined with the global rules for the active profile. Sensitive/PII columns remain blocked by default."
+msgid "Restrict which attributes can be displayed by dynamic fields. Deny rules take precedence, allow rules restrict the available attributes, and profile rules are combined with the global rules for the active profile. Sensitive/PII and system columns are always blocked. Internal columns (e.g. uuid, is_dynamic, ticket_tco, date_creation, date_mod) are blocked by default and are only available when explicitly listed in an allow rule for the itemtype (global or profile); because allow rules are restrictive, list every other attribute that must remain available as well."
+msgstr "Restrict which attributes can be displayed by dynamic fields. Deny rules take precedence, allow rules restrict the available attributes, and profile rules are combined with the global rules for the active profile. Sensitive/PII and system columns are always blocked. Internal columns (e.g. uuid, is_dynamic, ticket_tco, date_creation, date_mod) are blocked by default and are only available when explicitly listed in an allow rule for the itemtype (global or profile); because allow rules are restrictive, list every other attribute that must remain available as well."
 
-msgid "No attribute policy rules configured. All non-sensitive attributes remain available by default."
-msgstr "No attribute policy rules configured. All non-sensitive attributes remain available by default."
+msgid "No attribute policy rules configured. Non-sensitive, non-internal attributes remain available by default; internal attributes stay blocked until explicitly allowed."
+msgstr "No attribute policy rules configured. Non-sensitive, non-internal attributes remain available by default; internal attributes stay blocked until explicitly allowed."
 
 msgid "Use comma-separated attribute names. Leave both lists empty to remove a rule."
 msgstr "Use comma-separated attribute names. Leave both lists empty to remove a rule."

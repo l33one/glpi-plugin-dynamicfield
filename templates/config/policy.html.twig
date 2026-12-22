@@ -14,7 +14,7 @@
    </div>
    <div class="card-body">
       <p class="text-muted">
-         {{ __('Restrict which attributes can be displayed by dynamic fields. Deny rules take precedence, allow rules restrict the available attributes, and profile rules are combined with the global rules for the active profile. Sensitive/PII columns remain blocked by default.', 'dynamicfields') }}
+         {{ __('Restrict which attributes can be displayed by dynamic fields. Deny rules take precedence, allow rules restrict the available attributes, and profile rules are combined with the global rules for the active profile. Sensitive/PII and system columns are always blocked. Internal columns (e.g. uuid, is_dynamic, ticket_tco, date_creation, date_mod) are blocked by default and are only available when explicitly listed in an allow rule for the itemtype (global or profile); because allow rules are restrictive, list every other attribute that must remain available as well.', 'dynamicfields') }}
       </p>
 
       <form method="post" action="">
@@ -56,7 +56,7 @@
       <hr>
 
       {% if policy_rules is empty %}
-         <p class="mb-0">{{ __('No attribute policy rules configured. All non-sensitive attributes remain available by default.', 'dynamicfields') }}</p>
+         <p class="mb-0">{{ __('No attribute policy rules configured. Non-sensitive, non-internal attributes remain available by default; internal attributes stay blocked until explicitly allowed.', 'dynamicfields') }}</p>
       {% else %}
          <table class="table table-sm">
             <thead>
