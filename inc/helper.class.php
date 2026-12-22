@@ -88,7 +88,11 @@ class PluginDynamicfieldsHelper extends CommonDBTM
 
    private static $attributesCache = [];
 
+   private static $baseAttributesCache = [];
+
    private static $allowlistCache = [];
+
+   private static $policyCache = null;
 
    /**
     * Get the list of questions of the same form that can be used as the
@@ -428,6 +432,155 @@ class PluginDynamicfieldsHelper extends CommonDBTM
       return self::$allowlistCache[$key] = array_values(array_unique($allow));
    }
 
+   public static function getCurrentProfileId(): int {
+      return (int)($_SESSION['glpiactiveprofile']['id'] ?? 0);
+   }
+
+   public static function resetAttributeCache(): void {
+      self::$attributesCache = [];
+      self::$baseAttributesCache = [];
+      self::$allowlistCache = [];
+      self::$policyCache = null;
+   }
+
+   public static function normalizeAttributePolicy($raw): array {
+      if (is_string($raw)) {
+         $decoded = json_decode($raw, true);
+         $raw = is_array($decoded) ? $decoded : [];
+      }
+      if (!is_array($raw)) {
+         return [];
+      }
+      $rules = [];
+      foreach ($raw as $rule) {
+         if (!is_array($rule)) {
+            continue;
+         }
+         $itemtype = trim((string)($rule['itemtype'] ?? ''));
+         if ($itemtype === '') {
+            continue;
+         }
+         $profileId = max(0, (int)($rule['profile_id'] ?? 0));
+         $allow = [];
+         $deny = [];
+         foreach ((is_array($rule['allow'] ?? null) ? $rule['allow'] : []) as $attr) {
+            if (!is_scalar($attr)) {
+               continue;
+            }
+            $attr = strtolower(trim((string)$attr));
+            if ($attr !== '' && preg_match('/^[a-z0-9_]+$/', $attr)) {
+               $allow[] = $attr;
+            }
+         }
+         foreach ((is_array($rule['deny'] ?? null) ? $rule['deny'] : []) as $attr) {
+            if (!is_scalar($attr)) {
+               continue;
+            }
+            $attr = strtolower(trim((string)$attr));
+            if ($attr !== '' && preg_match('/^[a-z0-9_]+$/', $attr)) {
+               $deny[] = $attr;
+            }
+         }
+         $allow = array_values(array_unique($allow));
+         $deny = array_values(array_unique($deny));
+         if (empty($allow) && empty($deny)) {
+            continue;
+         }
+         $rules[] = [
+            'itemtype'   => $itemtype,
+            'profile_id' => $profileId,
+            'allow'      => $allow,
+            'deny'       => $deny,
+         ];
+      }
+      return $rules;
+   }
+
+   public static function getAttributePolicyRules(): array {
+      if (self::$policyCache !== null) {
+         return self::$policyCache;
+      }
+      $raw = '';
+      if (class_exists('Config')) {
+         $values = Config::getConfigurationValues('plugin:Dynamicfields');
+         $raw = $values['attribute_policy'] ?? '';
+      }
+      return self::$policyCache = self::normalizeAttributePolicy($raw);
+   }
+
+   public static function saveAttributePolicy(array $rules): void {
+      $normalized = self::normalizeAttributePolicy($rules);
+      if (class_exists('Config')) {
+         Config::setConfigurationValues('plugin:Dynamicfields', [
+            'attribute_policy' => json_encode($normalized, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+         ]);
+      }
+      self::resetAttributeCache();
+   }
+
+   private static function itemtypeMatchesPolicy(string $ruleItemtype, string $itemtype): bool {
+      return strtolower(ltrim(trim($ruleItemtype), '\\')) === strtolower(ltrim(trim($itemtype), '\\'));
+   }
+
+   public static function isAttributeAllowedByPolicy(string $itemtype, string $attribute, ?int $profileId = null): bool {
+      $attribute = strtolower(trim($attribute));
+      if ($attribute === '' || !preg_match('/^[a-z0-9_]+$/', $attribute)) {
+         return false;
+      }
+      if (in_array($attribute, self::SENSITIVE_COLUMNS, true) || in_array($attribute, self::SYSTEM_COLUMNS, true)) {
+         return false;
+      }
+      $baseAttributes = self::getBaseAttributesForItemtype($itemtype);
+      if (!array_key_exists($attribute, $baseAttributes)) {
+         return false;
+      }
+      $legacyAllowlist = self::getConfiguredAttributeAllowlist($itemtype);
+      if (!empty($legacyAllowlist) && !in_array($attribute, $legacyAllowlist, true)) {
+         return false;
+      }
+
+      $profileId = $profileId ?? self::getCurrentProfileId();
+      $globalAllow = null;
+      $globalDeny = [];
+      $profileAllow = null;
+      $profileDeny = [];
+      foreach (self::getAttributePolicyRules() as $rule) {
+         if (!self::itemtypeMatchesPolicy((string)$rule['itemtype'], $itemtype)) {
+            continue;
+         }
+         $ruleProfileId = (int)$rule['profile_id'];
+         if ($ruleProfileId === 0) {
+            if (!empty($rule['allow'])) {
+               $globalAllow = $globalAllow === null
+                  ? $rule['allow']
+                  : array_values(array_intersect($globalAllow, $rule['allow']));
+            }
+            if (!empty($rule['deny'])) {
+               $globalDeny = array_values(array_unique(array_merge($globalDeny, $rule['deny'])));
+            }
+         } elseif ($profileId > 0 && $ruleProfileId === $profileId) {
+            if (!empty($rule['allow'])) {
+               $profileAllow = $profileAllow === null
+                  ? $rule['allow']
+                  : array_values(array_intersect($profileAllow, $rule['allow']));
+            }
+            if (!empty($rule['deny'])) {
+               $profileDeny = array_values(array_unique(array_merge($profileDeny, $rule['deny'])));
+            }
+         }
+      }
+      if (in_array($attribute, $globalDeny, true) || in_array($attribute, $profileDeny, true)) {
+         return false;
+      }
+      if ($globalAllow !== null && !in_array($attribute, $globalAllow, true)) {
+         return false;
+      }
+      if ($profileAllow !== null && !in_array($attribute, $profileAllow, true)) {
+         return false;
+      }
+      return true;
+   }
+
    public static function enforceAjaxRateLimit(int $limit = 300, int $window = 60): void {
       $now = time();
       $state = $_SESSION['dynamicfields_ajax_rate'] ?? null;
@@ -460,10 +613,6 @@ class PluginDynamicfieldsHelper extends CommonDBTM
          return false;
       }
       $attrs = self::getAttributesForItemtype($itemtype);
-      $allowlist = self::getConfiguredAttributeAllowlist($itemtype);
-      if (!empty($allowlist)) {
-         return in_array($attribute, $allowlist, true) && array_key_exists($attribute, $attrs);
-      }
       return array_key_exists($attribute, $attrs);
    }
 
@@ -694,18 +843,18 @@ class PluginDynamicfieldsHelper extends CommonDBTM
       return 0;
    }
 
-   public static function getAttributesForItemtype(string $itemtype): array {
+   public static function getBaseAttributesForItemtype(string $itemtype): array {
       global $DB;
 
       $key = strtolower(ltrim(trim($itemtype), '\\'));
-      if (array_key_exists($key, self::$attributesCache)) {
-         return self::$attributesCache[$key];
+      if (array_key_exists($key, self::$baseAttributesCache)) {
+         return self::$baseAttributesCache[$key];
       }
       if ($itemtype === '' || !class_exists($itemtype)) {
-         return self::$attributesCache[$key] = [];
+         return self::$baseAttributesCache[$key] = [];
       }
       if (!is_subclass_of($itemtype, CommonDBTM::class)) {
-         return self::$attributesCache[$key] = [];
+         return self::$baseAttributesCache[$key] = [];
       }
 
       $table      = $itemtype::getTable();
@@ -756,6 +905,22 @@ class PluginDynamicfieldsHelper extends CommonDBTM
       }
 
       ksort($attributes);
+      return self::$baseAttributesCache[$key] = $attributes;
+   }
+
+   public static function getAttributesForItemtype(string $itemtype): array {
+      $profileId = self::getCurrentProfileId();
+      $key = strtolower(ltrim(trim($itemtype), '\\')) . ':' . $profileId;
+      if (array_key_exists($key, self::$attributesCache)) {
+         return self::$attributesCache[$key];
+      }
+      $baseAttributes = self::getBaseAttributesForItemtype($itemtype);
+      $attributes = [];
+      foreach ($baseAttributes as $attribute => $label) {
+         if (self::isAttributeAllowedByPolicy($itemtype, $attribute, $profileId)) {
+            $attributes[$attribute] = $label;
+         }
+      }
       return self::$attributesCache[$key] = $attributes;
    }
 
@@ -808,12 +973,7 @@ class PluginDynamicfieldsHelper extends CommonDBTM
       }
 
       $attributes = self::getAttributesForItemtype($itemtype);
-      $isExplicitlyAllowed = array_key_exists($attribute, $attributes);
-      $allowlist = self::getConfiguredAttributeAllowlist($itemtype);
-      if (!empty($allowlist)) {
-         $isExplicitlyAllowed = $isExplicitlyAllowed && in_array($attribute, $allowlist, true);
-      }
-      if (!$isExplicitlyAllowed) {
+      if (!array_key_exists($attribute, $attributes)) {
          return $empty;
       }
 

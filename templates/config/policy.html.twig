@@ -1,0 +1,93 @@
+{#
+ # ---------------------------------------------------------------------
+ #  GLPI Plugin "Campos Dinâmicos Formulário" (dynamicfields)
+ #  ---------------------------------------------------------------------
+ #  Attribute allowlist/denylist configuration by itemtype and profile.
+ #  ---------------------------------------------------------------------
+ #  LICENSE: GPL-2.0+
+ #  ---------------------------------------------------------------------
+#}
+
+<div class="card mb-4">
+   <div class="card-header">
+      <h2 class="card-title mb-0">{{ __('Attribute policy', 'dynamicfields') }}</h2>
+   </div>
+   <div class="card-body">
+      <p class="text-muted">
+         {{ __('Restrict which attributes can be displayed by dynamic fields. Deny rules take precedence, allow rules restrict the available attributes, and profile rules are combined with the global rules for the active profile. Sensitive/PII columns remain blocked by default.', 'dynamicfields') }}
+      </p>
+
+      <form method="post" action="">
+         <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token }}">
+         <input type="hidden" name="df_policy_action" value="save">
+         <div class="row g-2 align-items-end">
+            <div class="col-md-3">
+               <label class="form-label" for="df-policy-itemtype">{{ __('Itemtype', 'dynamicfields') }}</label>
+               <input type="text" class="form-control" id="df-policy-itemtype" name="itemtype" list="df-policy-itemtypes" required placeholder="Computer">
+               <datalist id="df-policy-itemtypes">
+                  {% for itemtype in itemtypes %}
+                     <option value="{{ itemtype }}"></option>
+                  {% endfor %}
+               </datalist>
+            </div>
+            <div class="col-md-3">
+               <label class="form-label" for="df-policy-profile">{{ __('Profile', 'dynamicfields') }}</label>
+               <select class="form-select" id="df-policy-profile" name="profile_id">
+                  {% for id, name in profiles %}
+                     <option value="{{ id }}">{{ name }}</option>
+                  {% endfor %}
+               </select>
+            </div>
+            <div class="col-md-2">
+               <label class="form-label" for="df-policy-allow">{{ __('Allow attributes', 'dynamicfields') }}</label>
+               <input type="text" class="form-control" id="df-policy-allow" name="allow" placeholder="name, serial">
+            </div>
+            <div class="col-md-2">
+               <label class="form-label" for="df-policy-deny">{{ __('Deny attributes', 'dynamicfields') }}</label>
+               <input type="text" class="form-control" id="df-policy-deny" name="deny" placeholder="comment">
+            </div>
+            <div class="col-md-2">
+               <button type="submit" class="btn btn-primary w-100">{{ __('Save', 'dynamicfields') }}</button>
+            </div>
+         </div>
+         <small class="text-muted">{{ __('Use comma-separated attribute names. Leave both lists empty to remove a rule.', 'dynamicfields') }}</small>
+      </form>
+
+      <hr>
+
+      {% if policy_rules is empty %}
+         <p class="mb-0">{{ __('No attribute policy rules configured. All non-sensitive attributes remain available by default.', 'dynamicfields') }}</p>
+      {% else %}
+         <table class="table table-sm">
+            <thead>
+               <tr>
+                  <th>{{ __('Itemtype', 'dynamicfields') }}</th>
+                  <th>{{ __('Profile', 'dynamicfields') }}</th>
+                  <th>{{ __('Allow attributes', 'dynamicfields') }}</th>
+                  <th>{{ __('Deny attributes', 'dynamicfields') }}</th>
+                  <th></th>
+               </tr>
+            </thead>
+            <tbody>
+               {% for rule in policy_rules %}
+                  <tr>
+                     <td>{{ rule.itemtype }}</td>
+                     <td>{{ rule.profile_name }}</td>
+                     <td>{{ rule.allow }}</td>
+                     <td>{{ rule.deny }}</td>
+                     <td class="text-end">
+                        <form method="post" action="" class="d-inline">
+                           <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token }}">
+                           <input type="hidden" name="df_policy_action" value="delete">
+                           <input type="hidden" name="itemtype" value="{{ rule.itemtype }}">
+                           <input type="hidden" name="profile_id" value="{{ rule.profile_id }}">
+                           <button type="submit" class="btn btn-sm btn-outline-danger">{{ __('Remove', 'dynamicfields') }}</button>
+                        </form>
+                     </td>
+                  </tr>
+               {% endfor %}
+            </tbody>
+         </table>
+      {% endif %}
+   </div>
+</div>

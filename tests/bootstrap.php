@@ -19,10 +19,16 @@ function df_test_boot(): void {
    $configFile = getenv('GLPI_CONFIG_DB') ?: (is_file('/var/glpi/config/config_db.php') ? '/var/glpi/config/config_db.php' : $root . '/config/config_db.php');
 
    require_once $root . '/vendor/autoload.php';
+   if (!defined('GLPI_CONFIG_DIR')) {
+      define('GLPI_CONFIG_DIR', dirname($configFile));
+   }
+   if (!defined('GLPI_ROOT')) {
+      define('GLPI_ROOT', $root);
+   }
+   if (!defined('GLPI_PLUGINS_DIRECTORIES')) {
+      define('GLPI_PLUGINS_DIRECTORIES', [$root . '/plugins']);
+   }
    if (!class_exists('DBmysql') && is_file($root . '/inc/includes.php')) {
-      if (!defined('GLPI_ROOT')) {
-         define('GLPI_ROOT', $root);
-      }
       require_once $root . '/inc/includes.php';
    }
    require_once $configFile;
@@ -224,12 +230,12 @@ function df_create_user_fixture(string $password, int $profileId = 1): array {
    return ['id' => $userId, 'name' => $name, 'password' => $password];
 }
 
-function df_create_formcreator_fixture(string $name, bool $withDynamic = false): array {
+function df_create_formcreator_fixture(string $name, bool $withDynamic = false, int $accessRights = 2): array {
    $formId = df_insert('glpi_plugin_formcreator_forms', [
       'name' => $name,
       'entities_id' => 0,
       'is_recursive' => 0,
-      'access_rights' => 2,
+      'access_rights' => $accessRights,
       'is_active' => 1,
       'language' => '',
       'is_deleted' => 0,

@@ -17,10 +17,19 @@ $locationName = 'DF HTTP Location ' . bin2hex(random_bytes(4));
 $locationComment = 'DF HTTP Comment ' . bin2hex(random_bytes(4));
 $locationId = df_create_location_fixture($locationName, ['comment' => $locationComment]);
 $restricted = df_create_user_fixture('DfTest!123');
+$originalPolicy = PluginDynamicfieldsHelper::getAttributePolicyRules();
+register_shutdown_function(static function () use ($originalPolicy) {
+   PluginDynamicfieldsHelper::saveAttributePolicy($originalPolicy);
+});
 
 $admin = df_http_login($baseUrl, $user, $pass);
 $ajaxUrl = $baseUrl . '/plugins/dynamicfields/front/ajax.php';
 $validHeaders = ['X-Glpi-Csrf-Token: ' . $admin['csrf']];
+
+$configPage = df_http_request($baseUrl . '/plugins/dynamicfields/front/config.form.php', $admin['cookie'], 'GET', null, [], true);
+df_assert_same(200, $configPage['status'], 'GLPI 11 config page renders for admin');
+df_assert_true(stripos($configPage['body'], 'df-policy-itemtype') !== false, 'GLPI 11 config page renders attribute policy form');
+df_assert_true(stripos($configPage['body'], 'name="df_policy_action"') !== false, 'GLPI 11 config page renders policy action form');
 
 $sourceQuestionsUrl = $ajaxUrl . '?action=get_source_questions_glpi11&form_id=' . $fixture['form_id'];
 
@@ -121,4 +130,31 @@ df_assert_same('forbidden', df_http_json($r)['error'] ?? null, 'restricted user 
 $r = df_http_request($attributesUrl, $restrictedSession['cookie'], 'GET', null, $restrictedHeaders);
 df_assert_same(403, $r['status'], 'restricted user cannot read designer attributes');
 
+PluginDynamicfieldsHelper::saveAttributePolicy([
+   [
+      'itemtype' => 'Location',
+      'profile_id' => 1,
+      'allow' => [],
+      'deny' => ['comment'],
+   ],
+]);
+
+$commentUrl = $ajaxUrl . '?' . http_build_query([
+   'action' => 'get_field_value_glpi11',
+   'source_question_id' => $fixture['source_id'],
+   'attributes' => 'comment',
+   'items_id' => $locationId,
+]);
+$r = df_http_request($commentUrl, $admin['cookie'], 'GET', null, $validHeaders);
+df_assert_same(200, $r['status'], 'attribute policy does not affect admin profile');
+df_assert_same($locationComment, df_http_json($r)['value'] ?? null, 'admin still resolves denied-for-self-service attribute');
+
+$r = df_http_request($valueUrl, $restrictedSession['cookie'], 'GET', null, $restrictedHeaders);
+df_assert_same(200, $r['status'], 'restricted profile can resolve allowed attribute under policy');
+
+$r = df_http_request($commentUrl, $restrictedSession['cookie'], 'GET', null, $restrictedHeaders);
+df_assert_same(403, $r['status'], 'restricted profile cannot resolve denied attribute under policy');
+df_assert_same('forbidden', df_http_json($r)['error'] ?? null, 'attribute policy denial returns forbidden');
+
+PluginDynamicfieldsHelper::saveAttributePolicy($originalPolicy);
 echo "HTTP SECURITY OK\n";

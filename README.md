@@ -139,6 +139,27 @@ Quando só existe uma origem compatível, ela já é pré-selecionada automatica
 
 Após escolher a origem, escolha **qual coluna** do item selecionado será exibida. As opções são montadas dinamicamente das colunas do itemtype da origem (ex.: para `Computer`: `name`, `serial`, `otherserial`, `locations_id`, ...). Colunas sensíveis e de sistema são removidas automaticamente.
 
+### Múltiplos atributos, separador, fallback e template
+
+É possível selecionar mais de um atributo no mesmo campo dinâmico:
+
+* **Atributos**: ex. `name` e `comment`;
+* **Separador**: texto inserido entre os valores (padrão ` - `);
+* **Fallback**: valor exibido quando o item/origem não puder ser resolvido ou todos os atributos estiverem vazios;
+* **Template** (opcional): substitui o separador, usando placeholders `{atributo}` (ex.: `{name} ({comment})`).
+
+A configuração antiga com um único `attribute` continua válida e é convertida automaticamente.
+
+### Política de atributos por itemtype/perfil
+
+Em **Configuração do plugin → Política de atributos** é possível cadastrar regras por itemtype e perfil:
+
+* **Allow**: restringe os atributos permitidos (lista vazia = sem restrição adicional);
+* **Deny**: bloqueia atributos específicos (tem precedência sobre allow);
+* **Perfil**: `All profiles` aplica a regra globalmente; regras de perfil são combinadas com as globais.
+
+A política é aplicada no editor (lista de atributos), nos endpoints AJAX e na validação/salvamento das respostas. A denylist fixa de colunas sensíveis/PII continua ativa mesmo sem regras configuradas.
+
 ### Comportamento no formulário em execução
 
 Quando o usuário preenche a **questão de origem** (seleciona o computador):
@@ -273,13 +294,14 @@ O `setup.php` valida o estado do patch nos pré-requisitos (`PluginFormcreatorFi
 
 ### Atributos exibidos
 
-Em `PluginDynamicfieldsHelper::getAttributesForItemtype($itemtype)`:
+Em `PluginDynamicfieldsHelper::getBaseAttributesForItemtype($itemtype)`:
 
 1. Usa os **search options** do itemtype (`getSearchOptions()`), filtrando apenas colunas da **tabela principal** do item.
 2. Remove `datatype` sensíveis: `password`, `passwd`, `file`, `files`, `image`.
-3. Remove colunas em `SENSITIVE_COLUMNS`: `passwd`, `password`, `api_token`, `cookie_token`, `session_token`, `glpiauthsecret`, `pin`.
+3. Remove colunas em `SENSITIVE_COLUMNS`: `passwd`, `password`, `api_token`, `cookie_token`, `session_token`, `glpiauthsecret`, `pin`, além de PII/campos internos.
 4. Remove colunas em `SYSTEM_COLUMNS`: `id`, `entities_id`, `is_recursive`, `is_deleted`, `is_template`, `template`.
 5. Fallback: se não houver search options, usa as colunas brutas da tabela principal (com o mesmo filtro de sensíveis/sistema).
+6. `getAttributesForItemtype()` aplica ainda a allowlist legada (`attribute_allowlist`) e a política configurada em `attribute_policy` (allow/deny por itemtype e perfil).
 
 A resolução de valor (`resolveAttributeValue`) lê a coluna direto do item; se o atributo não for coluna pura (ex.: e-mail de um usuário que vive em outra tabela), resolve via `Search` do GLPI.
 

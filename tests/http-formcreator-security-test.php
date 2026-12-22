@@ -10,15 +10,25 @@ if (!class_exists('PluginFormcreatorQuestion') || !class_exists('PluginFormcreat
 $baseUrl = df_http_require_url();
 
 $fixture = df_create_formcreator_fixture('DF FC HTTP security test ' . bin2hex(random_bytes(4)));
+$publicFixture = df_create_formcreator_fixture('DF FC HTTP public policy test ' . bin2hex(random_bytes(4)), false, 0);
 $locationName = 'DF FC Location ' . bin2hex(random_bytes(4));
 $locationComment = 'DF FC Comment ' . bin2hex(random_bytes(4));
 $locationId = df_create_location_fixture($locationName, ['comment' => $locationComment]);
 $adminUser = df_create_user_fixture('DfAdmin!123', 4);
 $restricted = df_create_user_fixture('DfTest!123');
+$originalPolicy = PluginDynamicfieldsHelper::getAttributePolicyRules();
+register_shutdown_function(static function () use ($originalPolicy) {
+   PluginDynamicfieldsHelper::saveAttributePolicy($originalPolicy);
+});
 
 $admin = df_http_login($baseUrl, $adminUser['name'], $adminUser['password']);
 $ajaxUrl = $baseUrl . '/plugins/dynamicfields/front/ajax.php';
 $validHeaders = ['X-Glpi-Csrf-Token: ' . $admin['csrf']];
+
+$configPage = df_http_request($baseUrl . '/plugins/dynamicfields/front/config.form.php', $admin['cookie'], 'GET', null, [], true);
+df_assert_same(200, $configPage['status'], 'Formcreator config page renders for admin');
+df_assert_true(stripos($configPage['body'], 'df-policy-itemtype') !== false, 'Formcreator config page renders attribute policy form');
+df_assert_true(stripos($configPage['body'], 'name="df_policy_action"') !== false, 'Formcreator config page renders policy action form');
 
 $attributesUrl = $ajaxUrl . '?action=get_attributes&source_question_id=' . $fixture['source_id'];
 
@@ -111,4 +121,37 @@ df_assert_same(403, $r['status'], 'Formcreator restricted user cannot read desig
 $r = df_http_request($valueUrl, $restrictedSession['cookie'], 'GET', null, $restrictedHeaders);
 df_assert_same(403, $r['status'], 'Formcreator restricted user cannot resolve field value');
 
+PluginDynamicfieldsHelper::saveAttributePolicy([
+   [
+      'itemtype' => 'Location',
+      'profile_id' => 1,
+      'allow' => [],
+      'deny' => ['comment'],
+   ],
+]);
+
+$commentUrl = $ajaxUrl . '?' . http_build_query([
+   'action' => 'get_field_value',
+   'source_question_id' => $publicFixture['source_id'],
+   'attributes' => 'comment',
+   'items_id' => $locationId,
+]);
+$r = df_http_request($commentUrl, $admin['cookie'], 'GET', null, $validHeaders);
+df_assert_same(200, $r['status'], 'Formcreator attribute policy does not affect admin profile');
+df_assert_same($locationComment, df_http_json($r)['value'] ?? null, 'Formcreator admin still resolves denied-for-self-service attribute');
+
+$publicNameUrl = $ajaxUrl . '?' . http_build_query([
+   'action' => 'get_field_value',
+   'source_question_id' => $publicFixture['source_id'],
+   'attributes' => 'name',
+   'items_id' => $locationId,
+]);
+$r = df_http_request($publicNameUrl, $restrictedSession['cookie'], 'GET', null, $restrictedHeaders);
+df_assert_same(200, $r['status'], 'Formcreator restricted profile can resolve allowed attribute under policy');
+
+$r = df_http_request($commentUrl, $restrictedSession['cookie'], 'GET', null, $restrictedHeaders);
+df_assert_same(403, $r['status'], 'Formcreator restricted profile cannot resolve denied attribute under policy');
+df_assert_same('forbidden', df_http_json($r)['error'] ?? null, 'Formcreator attribute policy denial returns forbidden');
+
+PluginDynamicfieldsHelper::saveAttributePolicy($originalPolicy);
 echo "FORMCREATOR HTTP SECURITY OK\n";

@@ -15,10 +15,130 @@
  */
 
 include('../../../inc/includes.php');
+require_once dirname(__DIR__) . '/inc/helper.class.php';
 
-// Read-only documentation page: any user allowed to view the plugin
-// configuration can open it.
+// Any user allowed to view the plugin configuration can open the page; only
+// users with config UPDATE can change the attribute policy.
 Session::checkRight('config', READ);
+
+global $CFG_GLPI, $DB;
+$redirectUrl = ($CFG_GLPI['root_doc'] ?? '') . '/plugins/dynamicfields/front/config.form.php';
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['df_policy_action'])) {
+   Session::checkRight('config', UPDATE);
+   Session::checkCSRF($_POST);
+
+   $action = (string)$_POST['df_policy_action'];
+   $itemtypeInput = trim((string)($_POST['itemtype'] ?? ''));
+   $profileId = max(0, (int)($_POST['profile_id'] ?? 0));
+   $policy = PluginDynamicfieldsHelper::getAttributePolicyRules();
+
+   $parseAttributeList = static function ($raw): array {
+      $out = [];
+      if (!is_string($raw)) {
+         return $out;
+      }
+      foreach (preg_split('/[\s,;]+/', strtolower($raw)) ?: [] as $value) {
+         $value = trim($value);
+         if ($value !== '') {
+            $out[] = $value;
+         }
+      }
+      return array_values(array_unique($out));
+   };
+
+   $saveItemtype = static function (string $input) {
+      if ($input === '' || !class_exists($input) || !is_subclass_of($input, CommonDBTM::class)) {
+         return '';
+      }
+      $reflection = new ReflectionClass($input);
+      if ($reflection->isAbstract()) {
+         return '';
+      }
+      return $reflection->getName();
+   };
+
+   if ($action === 'delete') {
+      $itemtype = $saveItemtype($itemtypeInput);
+      if ($itemtype !== '') {
+         $policy = array_values(array_filter($policy, static function ($rule) use ($itemtype, $profileId) {
+            return !(
+               strcasecmp((string)$rule['itemtype'], $itemtype) === 0
+               && (int)$rule['profile_id'] === $profileId
+            );
+         }));
+         PluginDynamicfieldsHelper::saveAttributePolicy($policy);
+         Session::addMessageAfterRedirect(__('Attribute policy rule removed.', 'dynamicfields'));
+      }
+      header('Location: ' . $redirectUrl);
+      exit;
+   }
+
+   if ($action === 'save') {
+      $itemtype = $saveItemtype($itemtypeInput);
+      $error = '';
+      if ($itemtype === '') {
+         $error = __('Invalid itemtype.', 'dynamicfields');
+      } else {
+         if ($profileId > 0) {
+            $profileExists = false;
+            foreach ($DB->request([
+               'SELECT' => ['id'],
+               'FROM' => 'glpi_profiles',
+               'WHERE' => ['id' => $profileId],
+               'LIMIT' => 1,
+            ]) as $profileRow) {
+               $profileExists = true;
+               break;
+            }
+            if (!$profileExists) {
+               $error = __('Invalid profile.', 'dynamicfields');
+            }
+         }
+      }
+
+      $allow = $parseAttributeList($_POST['allow'] ?? '');
+      $deny = $parseAttributeList($_POST['deny'] ?? '');
+      if ($error === '') {
+         $baseAttributes = PluginDynamicfieldsHelper::getBaseAttributesForItemtype($itemtype);
+         foreach (array_unique(array_merge($allow, $deny)) as $attribute) {
+            if (!array_key_exists($attribute, $baseAttributes)) {
+               $error = sprintf(
+                  __('Invalid attribute "%1$s" for itemtype %2$s.', 'dynamicfields'),
+                  $attribute,
+                  $itemtype
+               );
+               break;
+            }
+         }
+      }
+
+      if ($error !== '') {
+         Session::addMessageAfterRedirect($error, false, ERROR);
+         header('Location: ' . $redirectUrl);
+         exit;
+      }
+
+      $policy = array_values(array_filter($policy, static function ($rule) use ($itemtype, $profileId) {
+         return !(
+            strcasecmp((string)$rule['itemtype'], $itemtype) === 0
+            && (int)$rule['profile_id'] === $profileId
+         );
+      }));
+      if (!empty($allow) || !empty($deny)) {
+         $policy[] = [
+            'itemtype' => $itemtype,
+            'profile_id' => $profileId,
+            'allow' => $allow,
+            'deny' => $deny,
+         ];
+      }
+      PluginDynamicfieldsHelper::saveAttributePolicy($policy);
+      Session::addMessageAfterRedirect(__('Attribute policy saved.', 'dynamicfields'));
+      header('Location: ' . $redirectUrl);
+      exit;
+   }
+}
 
 Html::header(
    __('Dynamic field usage manual', 'dynamicfields'),
@@ -136,6 +256,58 @@ $manual = [
       ],
    ],
 ];
+
+$profiles = [0 => __('All profiles', 'dynamicfields')];
+foreach ($DB->request([
+   'SELECT' => ['id', 'name'],
+   'FROM' => 'glpi_profiles',
+   'ORDER' => 'name',
+]) as $profileRow) {
+   $profiles[(int)$profileRow['id']] = (string)$profileRow['name'];
+}
+
+$policyRows = [];
+foreach (PluginDynamicfieldsHelper::getAttributePolicyRules() as $rule) {
+   $policyRows[] = [
+      'itemtype' => (string)$rule['itemtype'],
+      'profile_id' => (int)$rule['profile_id'],
+      'profile_name' => $profiles[(int)$rule['profile_id']] ?? ('#' . (int)$rule['profile_id']),
+      'allow' => implode(', ', $rule['allow']),
+      'deny' => implode(', ', $rule['deny']),
+   ];
+}
+usort($policyRows, static function ($a, $b) {
+   return strcasecmp($a['itemtype'], $b['itemtype']) ?: ($a['profile_id'] <=> $b['profile_id']);
+});
+
+$itemtypes = [];
+foreach (get_declared_classes() as $declaredClass) {
+   if (!is_subclass_of($declaredClass, CommonDBTM::class)) {
+      continue;
+   }
+   try {
+      $reflection = new ReflectionClass($declaredClass);
+      if (!$reflection->isAbstract()) {
+         $itemtypes[] = $reflection->getName();
+      }
+   } catch (\Throwable $e) {
+   }
+}
+$itemtypes = array_values(array_unique(array_merge([
+   'Computer', 'Monitor', 'NetworkEquipment', 'Peripheral', 'Phone', 'Printer',
+   'Software', 'User', 'Group', 'Location', 'Supplier', 'Entity', 'ITILCategory',
+], $itemtypes)));
+sort($itemtypes);
+
+Glpi\Application\View\TemplateRenderer::getInstance()->display(
+   '@dynamicfields/config/policy.html.twig',
+   [
+      'policy_rules' => $policyRows,
+      'profiles' => $profiles,
+      'itemtypes' => $itemtypes,
+      'csrf_token' => PluginDynamicfieldsHelper::getCsrfToken(),
+   ]
+);
 
 Glpi\Application\View\TemplateRenderer::getInstance()->display(
    '@dynamicfields/config/manual.html.twig',
