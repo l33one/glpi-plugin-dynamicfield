@@ -159,13 +159,14 @@ function getAttributes() {
  * the source question.
  */
 function getFieldValue() {
-   $sourceQuestionId = (int)($_REQUEST['source_question_id'] ?? 0);
+   $config           = PluginDynamicfieldsHelper::normalizeDynamicFieldConfig($_REQUEST);
+   $sourceQuestionId = (int)$config['source_question_id'];
    $questionId       = (int)($_REQUEST['question_id'] ?? 0);
    $itemsId          = $_REQUEST['items_id'] ?? '';
-   $attribute        = strtolower(trim((string)($_REQUEST['attribute'] ?? '')));
+   $attributes       = $config['attributes'];
    $result = ['value' => '', 'display' => ''];
 
-   if ($sourceQuestionId <= 0 || $attribute === '' || !preg_match('/^[a-z0-9_]+$/', $attribute)) {
+   if ($sourceQuestionId <= 0 || empty($attributes)) {
       http_response_code(400);
       header('Content-Type: application/json; charset=UTF-8');
       echo json_encode($result);
@@ -203,14 +204,14 @@ function getFieldValue() {
       exit;
    }
    $itemtype = PluginDynamicfieldsHelper::getItemtypeForQuestion($source);
-   if (!PluginDynamicfieldsHelper::isAllowedDynamicAttribute($itemtype, $attribute)) {
+   if (!PluginDynamicfieldsHelper::areAllowedDynamicAttributes($itemtype, $attributes)) {
       http_response_code(403);
       header('Content-Type: application/json; charset=UTF-8');
       echo json_encode(['error' => 'forbidden']);
       exit;
    }
 
-   $result = PluginDynamicfieldsHelper::resolveAttributeValue($itemtype, $itemsId, $attribute);
+   $result = PluginDynamicfieldsHelper::resolveConfiguredValue($itemtype, $itemsId, $config);
    header('Content-Type: application/json; charset=UTF-8');
    echo json_encode($result, JSON_UNESCAPED_UNICODE);
    exit;
@@ -310,13 +311,14 @@ function getAttributesGlpi11() {
  * GLPI 11 native-form endpoint: resolve value for a source question/item/attribute.
  */
 function getFieldValueGlpi11() {
-   $sourceQuestionId = (int)($_REQUEST['source_question_id'] ?? 0);
+   $config           = PluginDynamicfieldsHelper::normalizeDynamicFieldConfig($_REQUEST);
+   $sourceQuestionId = (int)$config['source_question_id'];
    $questionId       = (int)($_REQUEST['question_id'] ?? 0);
    $itemsId          = $_REQUEST['items_id'] ?? '';
-   $attribute        = strtolower(trim((string)($_REQUEST['attribute'] ?? '')));
+   $attributes       = $config['attributes'];
    $result = ['value' => '', 'display' => ''];
 
-   if ($sourceQuestionId <= 0 || !preg_match('/^[a-z0-9_]+$/', $attribute)) {
+   if ($sourceQuestionId <= 0 || empty($attributes)) {
       http_response_code(400);
       header('Content-Type: application/json; charset=UTF-8');
       echo json_encode($result);
@@ -358,13 +360,13 @@ function getFieldValueGlpi11() {
    $raw = $q->fields['extra_data'] ?? '{}';
    $extra = is_string($raw) ? json_decode($raw, true) : $raw;
    $itemtype = (is_array($extra) && !empty($extra['itemtype'])) ? (string)$extra['itemtype'] : '';
-   if (!PluginDynamicfieldsHelper::isAllowedDynamicAttribute($itemtype, $attribute)) {
+   if (!PluginDynamicfieldsHelper::areAllowedDynamicAttributes($itemtype, $attributes)) {
       http_response_code(403);
       header('Content-Type: application/json; charset=UTF-8');
       echo json_encode(['error' => 'forbidden']);
       exit;
    }
-   $result = PluginDynamicfieldsHelper::resolveAttributeValue($itemtype, $itemsId, $attribute);
+   $result = PluginDynamicfieldsHelper::resolveConfiguredValue($itemtype, $itemsId, $config);
 
    header('Content-Type: application/json; charset=UTF-8');
    echo json_encode($result, JSON_UNESCAPED_UNICODE);

@@ -14,7 +14,8 @@ $pass = getenv('GLPI_TEST_PASS');
 $fixture = df_create_form_fixture('DF HTTP security test ' . bin2hex(random_bytes(4)));
 $otherFixture = df_create_form_fixture('DF HTTP other test ' . bin2hex(random_bytes(4)));
 $locationName = 'DF HTTP Location ' . bin2hex(random_bytes(4));
-$locationId = df_create_location_fixture($locationName);
+$locationComment = 'DF HTTP Comment ' . bin2hex(random_bytes(4));
+$locationId = df_create_location_fixture($locationName, ['comment' => $locationComment]);
 $restricted = df_create_user_fixture('DfTest!123');
 
 $admin = df_http_login($baseUrl, $user, $pass);
@@ -49,6 +50,48 @@ $r = df_http_request($valueUrl, $admin['cookie'], 'GET', null, $validHeaders);
 df_assert_same(200, $r['status'], 'value endpoint accepts valid request');
 $valueData = df_http_json($r);
 df_assert_same($locationName, $valueData['value'] ?? null, 'value endpoint resolves the item attribute');
+
+$multiUrl = $ajaxUrl . '?' . http_build_query([
+   'action' => 'get_field_value_glpi11',
+   'source_question_id' => $fixture['source_id'],
+   'attributes' => 'name,comment',
+   'separator' => ' | ',
+   'items_id' => $locationId,
+]);
+$r = df_http_request($multiUrl, $admin['cookie'], 'GET', null, $validHeaders);
+df_assert_same(200, $r['status'], 'multi attribute endpoint accepts valid request');
+df_assert_same($locationName . ' | ' . $locationComment, df_http_json($r)['value'] ?? null, 'multiple attributes and separator are resolved');
+
+$templateUrl = $ajaxUrl . '?' . http_build_query([
+   'action' => 'get_field_value_glpi11',
+   'source_question_id' => $fixture['source_id'],
+   'attributes' => 'name,comment',
+   'template' => '{name} ({comment})',
+   'items_id' => $locationId,
+]);
+$r = df_http_request($templateUrl, $admin['cookie'], 'GET', null, $validHeaders);
+df_assert_same(200, $r['status'], 'template endpoint accepts valid request');
+df_assert_same($locationName . ' (' . $locationComment . ')', df_http_json($r)['value'] ?? null, 'template placeholders are resolved');
+
+$fallbackUrl = $ajaxUrl . '?' . http_build_query([
+   'action' => 'get_field_value_glpi11',
+   'source_question_id' => $fixture['source_id'],
+   'attributes' => 'name',
+   'fallback' => 'N/A',
+   'items_id' => 999999999,
+]);
+$r = df_http_request($fallbackUrl, $admin['cookie'], 'GET', null, $validHeaders);
+df_assert_same(200, $r['status'], 'fallback endpoint accepts valid request');
+df_assert_same('N/A', df_http_json($r)['value'] ?? null, 'fallback is returned when item is missing');
+
+$invalidUrl = $ajaxUrl . '?' . http_build_query([
+   'action' => 'get_field_value_glpi11',
+   'source_question_id' => $fixture['source_id'],
+   'attributes' => 'name,passwd',
+   'items_id' => $locationId,
+]);
+$r = df_http_request($invalidUrl, $admin['cookie'], 'GET', null, $validHeaders);
+df_assert_same(403, $r['status'], 'invalid attribute in multi configuration is rejected');
 
 $r = df_http_request($ajaxUrl . '?action=get_field_value_glpi11&source_question_id=' . $fixture['source_id']
    . '&attribute=name&items_id=999999999', $admin['cookie'], 'GET', null, $validHeaders);

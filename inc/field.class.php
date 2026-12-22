@@ -107,7 +107,12 @@ extends PluginFormcreatorAbstractField
 
       $parameters = $this->getParameters();
       $sourceQuestionId = (int)($parameters['source_question']->fields['values'] ?? 0);
-      $attribute        = (string)($parameters['attribute']->fields['values'] ?? '');
+      $config = PluginDynamicfieldsHelper::normalizeDynamicFieldConfig($parameters['attribute']->fields['values'] ?? '');
+      $attributes = $config['attributes'];
+      $serializedAttributes = json_encode($attributes, JSON_UNESCAPED_UNICODE);
+      if ($serializedAttributes === false) {
+         $serializedAttributes = '[]';
+      }
 
       $html = '';
       $html .= Html::input($fieldName, [
@@ -118,11 +123,15 @@ extends PluginFormcreatorAbstractField
          'value'               => Html::cleanInputText($this->value),
          'data-dynamic-field'  => '1',
          'data-source-question' => (string)$sourceQuestionId,
-         'data-attribute'      => $attribute,
+         'data-attribute'      => $config['attribute'],
+         'data-attributes'     => $serializedAttributes,
+         'data-separator'      => $config['separator'],
+         'data-fallback'       => $config['fallback'],
+         'data-template'       => $config['template'],
          'data-ajax-url'       => PluginDynamicfieldsHelper::getAjaxUrl(),
          'data-csrf-token'     => PluginDynamicfieldsHelper::getCsrfToken(),
       ]);
-      if ($sourceQuestionId > 0 && $attribute !== '') {
+      if ($sourceQuestionId > 0 && !empty($attributes)) {
          $html .= Html::scriptBlock("$(function() {
             pluginDynamicfieldsBindField('$fieldName', '$rand');
          });");
@@ -171,10 +180,11 @@ extends PluginFormcreatorAbstractField
       $key = 'formcreator_field_' . $this->question->getID();
       $parameters = $this->getParameters();
       $sourceQuestionId = (int)($parameters['source_question']->fields['values'] ?? 0);
-      $attribute        = strtolower(trim((string)($parameters['attribute']->fields['values'] ?? '')));
+      $config = PluginDynamicfieldsHelper::normalizeDynamicFieldConfig($parameters['attribute']->fields['values'] ?? '');
+      $attributes = $config['attributes'];
       $expected = '';
 
-      if ($sourceQuestionId > 0 && $attribute !== '') {
+      if ($sourceQuestionId > 0 && !empty($attributes)) {
          $source = new PluginFormcreatorQuestion();
          if ($source->getFromDB($sourceQuestionId)) {
             $formId = PluginDynamicfieldsHelper::getFormcreatorQuestionFormId($this->question);
@@ -182,8 +192,8 @@ extends PluginFormcreatorAbstractField
                $sourceKey = 'formcreator_field_' . $sourceQuestionId;
                $itemsId = $input[$sourceKey] ?? null;
                $itemtype = PluginDynamicfieldsHelper::getItemtypeForQuestion($source);
-               if (PluginDynamicfieldsHelper::isAllowedDynamicAttribute($itemtype, $attribute)) {
-                  $resolved = PluginDynamicfieldsHelper::resolveAttributeValue($itemtype, $itemsId, $attribute);
+               if (PluginDynamicfieldsHelper::areAllowedDynamicAttributes($itemtype, $attributes)) {
+                  $resolved = PluginDynamicfieldsHelper::resolveConfiguredValue($itemtype, $itemsId, $config);
                   $expected = (string)($resolved['value'] ?? '');
                }
             }
@@ -226,7 +236,16 @@ extends PluginFormcreatorAbstractField
       $sourceQuestionId = is_array($rawSource) ? (int)($rawSource['values'] ?? 0) : (int)$rawSource;
 
       $rawAttribute = $input['_parameters'][$fieldType]['attribute'] ?? '';
-      $attribute = strtolower(trim(is_array($rawAttribute) ? (string)($rawAttribute['values'] ?? '') : (string)$rawAttribute));
+      if (is_array($rawAttribute) && array_key_exists('values', $rawAttribute)) {
+         $rawAttribute = $rawAttribute['values'];
+      }
+      if (is_string($rawAttribute) && trim($rawAttribute) !== '' && trim($rawAttribute)[0] === '{') {
+         $config = PluginDynamicfieldsHelper::normalizeDynamicFieldConfig($rawAttribute);
+      } else {
+         $config = PluginDynamicfieldsHelper::normalizeDynamicFieldConfig(['attribute' => $rawAttribute]);
+      }
+      $attributes = $config['attributes'];
+      $attributeLabel = implode(', ', $attributes);
 
       if ($sourceQuestionId <= 0) {
          Session::addMessageAfterRedirect(
@@ -240,7 +259,7 @@ extends PluginFormcreatorAbstractField
       $source = new PluginFormcreatorQuestion();
       if (!$source->getFromDB($sourceQuestionId)) {
          Session::addMessageAfterRedirect(
-            sprintf(__('The attribute "%s" is not valid for the selected source question.', 'dynamicfields'), $attribute),
+            sprintf(__('The attribute "%s" is not valid for the selected source question.', 'dynamicfields'), $attributeLabel),
             false,
             ERROR
          );
@@ -261,9 +280,9 @@ extends PluginFormcreatorAbstractField
       }
 
       $itemtype = PluginDynamicfieldsHelper::getItemtypeForQuestion($source);
-      if (!PluginDynamicfieldsHelper::isAllowedDynamicAttribute($itemtype, $attribute)) {
+      if (empty($attributes) || !PluginDynamicfieldsHelper::areAllowedDynamicAttributes($itemtype, $attributes)) {
          Session::addMessageAfterRedirect(
-            sprintf(__('The attribute "%s" is not valid for the selected source question.', 'dynamicfields'), $attribute),
+            sprintf(__('The attribute "%s" is not valid for the selected source question.', 'dynamicfields'), $attributeLabel),
             false,
             ERROR
          );
@@ -272,7 +291,7 @@ extends PluginFormcreatorAbstractField
 
       // Normalize back to the array form used by the parameter add/update chain.
       $input['_parameters'][$fieldType]['source_question'] = ['values' => (string)$sourceQuestionId];
-      $input['_parameters'][$fieldType]['attribute']       = ['values' => $attribute];
+      $input['_parameters'][$fieldType]['attribute']       = ['values' => PluginDynamicfieldsHelper::encodeDynamicFieldConfig($config)];
 
       $input['default_values'] = '';
       return $input;

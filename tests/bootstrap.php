@@ -41,11 +41,13 @@ function df_test_boot(): void {
 
    $pluginDir = dirname(__DIR__);
    require_once $pluginDir . '/inc/helper.class.php';
-   if (
-      is_file($pluginDir . '/inc/glpi11/questiontype11.class.php')
-      && class_exists('Glpi\\Form\\QuestionType\\AbstractQuestionType')
-   ) {
-      require_once $pluginDir . '/inc/glpi11/questiontype11.class.php';
+   if (class_exists('Glpi\\Form\\QuestionType\\AbstractQuestionType')) {
+      if (is_file($pluginDir . '/inc/glpi11/questionextradataconfig.class.php')) {
+         require_once $pluginDir . '/inc/glpi11/questionextradataconfig.class.php';
+      }
+      if (is_file($pluginDir . '/inc/glpi11/questiontype11.class.php')) {
+         require_once $pluginDir . '/inc/glpi11/questiontype11.class.php';
+      }
    }
 
    $GLOBALS['df_test_booted'] = true;
@@ -90,15 +92,16 @@ function df_insert(string $table, array $data): int {
    return (int)$DB->insertId();
 }
 
-function df_create_location_fixture(string $name): int {
-   $id = df_insert('glpi_locations', [
+function df_create_location_fixture(string $name, array $extraFields = []): int {
+   $data = array_merge([
       'entities_id' => 0,
       'is_recursive' => 0,
       'name' => $name,
       'completename' => $name,
       'level' => 1,
       'date_creation' => date('Y-m-d H:i:s'),
-   ]);
+   ], $extraFields);
+   $id = df_insert('glpi_locations', $data);
    $GLOBALS['df_fixture_locations'][] = $id;
    return $id;
 }
@@ -221,7 +224,7 @@ function df_create_user_fixture(string $password, int $profileId = 1): array {
    return ['id' => $userId, 'name' => $name, 'password' => $password];
 }
 
-function df_create_formcreator_fixture(string $name): array {
+function df_create_formcreator_fixture(string $name, bool $withDynamic = false): array {
    $formId = df_insert('glpi_plugin_formcreator_forms', [
       'name' => $name,
       'entities_id' => 0,
@@ -260,7 +263,41 @@ function df_create_formcreator_fixture(string $name): array {
    ]);
    $GLOBALS['df_fixture_formcreator_questions'][] = $sourceId;
 
-   return ['form_id' => $formId, 'section_id' => $sectionId, 'source_id' => $sourceId];
+   $dynamicId = 0;
+   if ($withDynamic) {
+      $dynamicId = df_insert('glpi_plugin_formcreator_questions', [
+         'name' => 'Dynamic multi',
+         'plugin_formcreator_sections_id' => $sectionId,
+         'fieldtype' => 'dynamic',
+         'required' => 0,
+         'show_empty' => 0,
+         'row' => 0,
+         'col' => 0,
+         'width' => 0,
+         'show_rule' => 1,
+         'uuid' => df_uuid('df-fc-dynamic'),
+      ]);
+      $GLOBALS['df_fixture_formcreator_questions'][] = $dynamicId;
+      df_insert('glpi_plugin_dynamicfields_sourcequestionparameters', [
+         'plugin_formcreator_questions_id' => $dynamicId,
+         'fieldname' => 'source_question',
+         'values' => (string)$sourceId,
+         'uuid' => df_uuid('df-fc-source-param'),
+      ]);
+      df_insert('glpi_plugin_dynamicfields_attributeparameters', [
+         'plugin_formcreator_questions_id' => $dynamicId,
+         'fieldname' => 'attribute',
+         'values' => 'name',
+         'uuid' => df_uuid('df-fc-attribute-param'),
+      ]);
+   }
+
+   return [
+      'form_id' => $formId,
+      'section_id' => $sectionId,
+      'source_id' => $sourceId,
+      'dynamic_id' => $dynamicId,
+   ];
 }
 
 function df_test_cleanup_fixtures(): void {
@@ -292,6 +329,12 @@ function df_test_cleanup_fixtures(): void {
       }
       if ($DB->tableExists('glpi_plugin_formcreator_questions')) {
          foreach ($GLOBALS['df_fixture_formcreator_questions'] as $id) {
+            if ($DB->tableExists('glpi_plugin_dynamicfields_sourcequestionparameters')) {
+               $DB->delete('glpi_plugin_dynamicfields_sourcequestionparameters', ['plugin_formcreator_questions_id' => $id]);
+            }
+            if ($DB->tableExists('glpi_plugin_dynamicfields_attributeparameters')) {
+               $DB->delete('glpi_plugin_dynamicfields_attributeparameters', ['plugin_formcreator_questions_id' => $id]);
+            }
             $DB->delete('glpi_plugin_formcreator_questions', ['id' => $id]);
          }
          foreach ($GLOBALS['df_fixture_formcreator_sections'] as $id) {

@@ -39,9 +39,10 @@ class PluginDynamicfieldsQuestiontype11 extends AbstractQuestionType
    }
 
    public function validateExtraDataInput(array $input): bool {
-      $source = (int)($input['source_question_id'] ?? 0);
-      $attribute = strtolower(trim((string)($input['attribute'] ?? '')));
-      if ($source <= 0 || $attribute === '' || !preg_match('/^[a-z0-9_]+$/', $attribute)) {
+      $config = PluginDynamicfieldsHelper::normalizeDynamicFieldConfig($input);
+      $source = (int)$config['source_question_id'];
+      $attributes = $config['attributes'];
+      if ($source <= 0 || empty($attributes)) {
          return false;
       }
       $sourceQuestion = new Question();
@@ -56,21 +57,28 @@ class PluginDynamicfieldsQuestiontype11 extends AbstractQuestionType
       $raw = $sourceQuestion->fields['extra_data'] ?? '{}';
       $extra = is_string($raw) ? json_decode($raw, true) : $raw;
       $itemtype = is_array($extra) ? (string)($extra['itemtype'] ?? '') : '';
-      return PluginDynamicfieldsHelper::isAllowedDynamicAttribute($itemtype, $attribute);
+      return PluginDynamicfieldsHelper::areAllowedDynamicAttributes($itemtype, $attributes);
    }
 
    public function prepareExtraData(array $input): array {
-      $source = (int)($input['source_question_id'] ?? 0);
-      $attribute = strtolower(trim((string)($input['attribute'] ?? '')));
+      $config = PluginDynamicfieldsHelper::normalizeDynamicFieldConfig($input);
       if (!$this->validateExtraDataInput($input)) {
          return [
             'source_question_id' => 0,
             'attribute'          => '',
+            'attributes'         => [],
+            'separator'          => PluginDynamicfieldsHelper::DEFAULT_SEPARATOR,
+            'fallback'           => '',
+            'template'           => '',
          ];
       }
       return [
-         'source_question_id' => $source,
-         'attribute'          => $attribute,
+         'source_question_id' => $config['source_question_id'],
+         'attribute'          => $config['attribute'],
+         'attributes'         => $config['attributes'],
+         'separator'          => $config['separator'],
+         'fallback'           => $config['fallback'],
+         'template'           => $config['template'],
       ];
    }
 
@@ -103,6 +111,10 @@ class PluginDynamicfieldsQuestiontype11 extends AbstractQuestionType
    public function renderAdministrationTemplate(?Question $question): string {
       $sourceId = 0;
       $attribute = '';
+      $selectedAttributes = [];
+      $separator = PluginDynamicfieldsHelper::DEFAULT_SEPARATOR;
+      $fallback = '';
+      $template = '';
       if ($question !== null) {
          $raw = $question->fields['extra_data'] ?? '{}';
          $decoded = is_string($raw) ? json_decode($raw, true) : $raw;
@@ -110,6 +122,10 @@ class PluginDynamicfieldsQuestiontype11 extends AbstractQuestionType
          if ($config instanceof PluginDynamicfieldsQuestionExtraDataConfig) {
             $sourceId = $config->getSourceQuestionId();
             $attribute = $config->getAttribute();
+            $selectedAttributes = $config->getAttributes();
+            $separator = $config->getSeparator();
+            $fallback = $config->getFallback();
+            $template = $config->getTemplate();
          }
       }
 
@@ -121,13 +137,17 @@ class PluginDynamicfieldsQuestiontype11 extends AbstractQuestionType
 
       $twig = TemplateRenderer::getInstance();
       return $twig->render('@dynamicfields/questiontype/administration.html.twig', [
-         'question'           => $question,
-         'source_question_id' => $sourceId,
-         'attribute'          => $attribute,
-         'source_questions'   => $sourceQuestions,
-         'attributes'         => $attributes,
-         'ajax_url'           => PluginDynamicfieldsHelper::getAjaxUrl(),
-         'csrf_token'         => PluginDynamicfieldsHelper::getCsrfToken(),
+         'question'            => $question,
+         'source_question_id'  => $sourceId,
+         'attribute'           => $attribute,
+         'selected_attributes' => $selectedAttributes,
+         'separator'           => $separator,
+         'fallback'            => $fallback,
+         'template'            => $template,
+         'source_questions'    => $sourceQuestions,
+         'attributes'          => $attributes,
+         'ajax_url'            => PluginDynamicfieldsHelper::getAjaxUrl(),
+         'csrf_token'          => PluginDynamicfieldsHelper::getCsrfToken(),
       ]);
    }
 
@@ -141,18 +161,30 @@ class PluginDynamicfieldsQuestiontype11 extends AbstractQuestionType
       $config = $this->getExtraDataConfig(is_array($decoded) ? $decoded : []);
       $sourceId = 0;
       $attribute = '';
+      $selectedAttributes = [];
+      $separator = PluginDynamicfieldsHelper::DEFAULT_SEPARATOR;
+      $fallback = '';
+      $template = '';
       if ($config instanceof PluginDynamicfieldsQuestionExtraDataConfig) {
          $sourceId = $config->getSourceQuestionId();
          $attribute = $config->getAttribute();
+         $selectedAttributes = $config->getAttributes();
+         $separator = $config->getSeparator();
+         $fallback = $config->getFallback();
+         $template = $config->getTemplate();
       }
 
       $twig = TemplateRenderer::getInstance();
       return $twig->render('@dynamicfields/questiontype/end_user.html.twig', [
-         'question'           => $question,
-         'source_question_id' => $sourceId,
-         'attribute'          => $attribute,
-         'ajax_url'           => PluginDynamicfieldsHelper::getAjaxUrl(),
-         'csrf_token'         => PluginDynamicfieldsHelper::getCsrfToken(),
+         'question'            => $question,
+         'source_question_id'  => $sourceId,
+         'attribute'           => $attribute,
+         'selected_attributes' => $selectedAttributes,
+         'separator'           => $separator,
+         'fallback'            => $fallback,
+         'template'            => $template,
+         'ajax_url'            => PluginDynamicfieldsHelper::getAjaxUrl(),
+         'csrf_token'          => PluginDynamicfieldsHelper::getCsrfToken(),
       ]);
    }
 
@@ -170,22 +202,22 @@ class PluginDynamicfieldsQuestiontype11 extends AbstractQuestionType
       // Dynamic field value is server-computed from the source question answer.
       // Ignore client-submitted value to prevent spoofing (issue #1).
       $formId = PluginDynamicfieldsHelper::getGlpi11QuestionFormId($question);
-      $sourceId = 0;
-      $attribute = '';
-      $raw = $question->fields['extra_data'] ?? '{}';
-      $decoded = is_string($raw) ? json_decode($raw, true) : $raw;
-      if (is_array($decoded)) {
-         $sourceId = (int)($decoded['source_question_id'] ?? 0);
-         $attribute = (string)($decoded['attribute'] ?? '');
-      }
+      $config = PluginDynamicfieldsHelper::getGlpi11DynamicConfigFromQuestion($question);
+      $sourceId = (int)$config['source_question_id'];
+      $attributes = $config['attributes'];
       $source = new Question();
-      if ($sourceId <= 0 || !$source->getFromDB($sourceId) || !PluginDynamicfieldsHelper::isGlpi11SourceQuestionCompatible($source, $formId, (int)$question->getID())) {
+      if (
+         $sourceId <= 0
+         || empty($attributes)
+         || !$source->getFromDB($sourceId)
+         || !PluginDynamicfieldsHelper::isGlpi11SourceQuestionCompatible($source, $formId, (int)$question->getID())
+      ) {
          return '';
       }
       $sourceRaw = $source->fields['extra_data'] ?? '{}';
       $sourceExtra = is_string($sourceRaw) ? json_decode($sourceRaw, true) : $sourceRaw;
       $itemtype = is_array($sourceExtra) ? (string)($sourceExtra['itemtype'] ?? '') : '';
-      if (!PluginDynamicfieldsHelper::isAllowedDynamicAttribute($itemtype, $attribute)) {
+      if (!PluginDynamicfieldsHelper::areAllowedDynamicAttributes($itemtype, $attributes)) {
          return '';
       }
 
@@ -200,10 +232,7 @@ class PluginDynamicfieldsQuestiontype11 extends AbstractQuestionType
       if ($itemsId <= 0 && is_array($answer)) {
          $itemsId = PluginDynamicfieldsHelper::extractItemsIdFromAnswer($answer['source_items_id'] ?? $answer['items_id'] ?? $answer['value'] ?? null);
       }
-      if ($itemsId <= 0) {
-         return '';
-      }
-      $resolved = PluginDynamicfieldsHelper::resolveAttributeValue($itemtype, $itemsId, $attribute);
+      $resolved = PluginDynamicfieldsHelper::resolveConfiguredValue($itemtype, $itemsId, $config);
       return (string)($resolved['value'] ?? '');
    }
 

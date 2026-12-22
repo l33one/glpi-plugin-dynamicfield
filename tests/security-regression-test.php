@@ -98,7 +98,14 @@ if (class_exists('PluginDynamicfieldsQuestiontype11')) {
       'question_id' => $form['dynamic_id'],
       'forms_sections_id' => $form['section_id'],
    ]);
-   df_assert_same(['source_question_id' => 0, 'attribute' => ''], $invalidPrepared, 'invalid extra data is cleared on save');
+   df_assert_same([
+      'source_question_id' => 0,
+      'attribute' => '',
+      'attributes' => [],
+      'separator' => ' - ',
+      'fallback' => '',
+      'template' => '',
+   ], $invalidPrepared, 'invalid extra data is cleared on save');
 
    $locationName = 'DF Location ' . bin2hex(random_bytes(4));
    $locationId = df_create_location_fixture($locationName);

@@ -2,7 +2,7 @@
 
 {% set rand = random() %}
 <div
-   class="d-flex gap-2 plugin-dynamicfields-admin"
+   class="d-flex flex-wrap gap-2 plugin-dynamicfields-admin"
    id="df-admin-{{ rand }}"
    data-ajax-url="{{ ajax_url }}"
    data-csrf-token="{{ csrf_token }}"
@@ -18,12 +18,23 @@
       </select>
    </div>
    <div class="flex-grow-1">
-      <label class="form-label mb-1">{{ __('Attribute to display', 'dynamicfields') }}</label>
-      <select class="form-select" name="extra_data[attribute]" data-df-attribute-select="1">
-         <option value="">{{ __('Select an attribute...', 'dynamicfields') }}</option>
+      <label class="form-label mb-1">{{ __('Attributes to display', 'dynamicfields') }}</label>
+      <select class="form-select" name="extra_data[attributes][]" multiple size="4" data-df-attribute-select="1">
          {% for key, label in attributes %}
-            <option value="{{ key }}" {{ key == attribute ? 'selected' : '' }}>{{ label }}</option>
+            <option value="{{ key }}" {{ key in selected_attributes ? 'selected' : '' }}>{{ label }}</option>
          {% endfor %}
       </select>
+   </div>
+   <div class="flex-grow-1">
+      <label class="form-label mb-1">{{ __('Separator', 'dynamicfields') }}</label>
+      <input type="text" class="form-control" name="extra_data[separator]" value="{{ separator }}" maxlength="50">
+   </div>
+   <div class="flex-grow-1">
+      <label class="form-label mb-1">{{ __('Fallback value', 'dynamicfields') }}</label>
+      <input type="text" class="form-control" name="extra_data[fallback]" value="{{ fallback }}" maxlength="500">
+   </div>
+   <div class="flex-grow-1">
+      <label class="form-label mb-1">{{ __('Template (optional)', 'dynamicfields') }}</label>
+      <input type="text" class="form-control" name="extra_data[template]" value="{{ template }}" maxlength="500" placeholder="{name} - {serial}">
    </div>
 </div>

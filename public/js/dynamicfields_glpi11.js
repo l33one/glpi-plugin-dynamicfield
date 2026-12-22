@@ -48,21 +48,31 @@
   }
 
   function fillOptions(select, placeholder, items) {
-    var selected = select.value;
+    var isMultiple = !!select.multiple;
+    var selectedValues = isMultiple
+      ? Array.prototype.map.call(select.selectedOptions, function (o) { return o.value; })
+      : [select.value];
     select.innerHTML = '';
-    var first = document.createElement('option');
-    first.value = '0';
-    first.textContent = placeholder;
-    select.appendChild(first);
+    var first = null;
+    if (!isMultiple) {
+      first = document.createElement('option');
+      first.value = '0';
+      first.textContent = placeholder;
+      select.appendChild(first);
+    }
     (items || []).forEach(function (item) {
       var option = document.createElement('option');
       option.value = item.value;
       option.textContent = item.label;
       select.appendChild(option);
     });
-    if (selected && Array.prototype.some.call(select.options, function (o) { return o.value === selected; })) {
-      select.value = selected;
-    } else if (selected !== '') {
+    if (isMultiple) {
+      Array.prototype.forEach.call(select.options, function (o) {
+        o.selected = selectedValues.indexOf(o.value) !== -1;
+      });
+    } else if (selectedValues[0] && Array.prototype.some.call(select.options, function (o) { return o.value === selectedValues[0]; })) {
+      select.value = selectedValues[0];
+    } else if (selectedValues[0] !== '') {
       select.value = first.value;
     }
   }
@@ -124,32 +134,48 @@
     document.querySelectorAll('.plugin-dynamicfields-admin').forEach(initAdminField);
   }
 
+  function getFieldAttributes(container) {
+    try {
+      var parsed = JSON.parse(container.dataset.attributes || '[]');
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    } catch (e) {
+    }
+    return container.dataset.attribute ? [container.dataset.attribute] : [];
+  }
+
   function bindField(container) {
     var input = container.querySelector('input[data-df-native]');
     if (!input || input.dataset.dfBound === '1') return;
     input.dataset.dfBound = '1';
     var sourceQuestionId = container.dataset.sourceQuestionId;
-    var attribute = container.dataset.attribute;
+    var attributes = getFieldAttributes(container);
+    var separator = container.dataset.separator || '';
+    var fallback = container.dataset.fallback || '';
+    var template = container.dataset.template || '';
     var ajaxUrl = container.dataset.ajaxUrl;
-    if (!sourceQuestionId || !attribute || !ajaxUrl) return;
+    if (!sourceQuestionId || attributes.length === 0 || !ajaxUrl) return;
 
     async function refresh() {
       var itemsId = getSourceValue(sourceQuestionId);
       if (!itemsId || itemsId === '0' || itemsId === '-1') {
-        input.value = '';
+        input.value = fallback;
         return;
       }
       try {
         var questionId = (input.name || '').match(/answers_(\d+)/);
         var qid = questionId ? questionId[1] : '';
-        var url = ajaxUrl + '?action=get_field_value_glpi11&source_question_id=' + encodeURIComponent(sourceQuestionId)
+        var url = ajaxUrl + '?action=get_field_value_glpi11'
+          + '&source_question_id=' + encodeURIComponent(sourceQuestionId)
           + '&question_id=' + encodeURIComponent(qid)
           + '&items_id=' + encodeURIComponent(itemsId)
-          + '&attribute=' + encodeURIComponent(attribute);
+          + '&attributes=' + encodeURIComponent(attributes.join(','))
+          + '&separator=' + encodeURIComponent(separator)
+          + '&fallback=' + encodeURIComponent(fallback)
+          + '&template=' + encodeURIComponent(template);
         var data = await fetchJson(url, container);
-        input.value = (data && data.value) ? data.value : '';
+        input.value = (data && data.value) ? data.value : fallback;
       } catch (e) {
-        input.value = '';
+        input.value = fallback;
       }
     }
 

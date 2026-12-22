@@ -105,15 +105,21 @@ extends PluginFormcreatorAbstractQuestionParameter
          $message = __('No previous compatible question found.', 'dynamicfields');
       }
 
+      $config = PluginDynamicfieldsHelper::normalizeDynamicFieldConfig($savedValue);
+
       $out = TemplateRenderer::getInstance()->render(
          '@dynamicfields/questionparameter/dynamic_attribute.html.twig',
          [
-            'name'        => $name,
-            'value'       => $savedValue,
-            'options'     => $attributes,
-            'label'       => __('Attribute to display', 'dynamicfields'),
-            'message'     => $message,
-            'question_id' => $question->getID(),
+            'name'                => $name,
+            'value'               => PluginDynamicfieldsHelper::encodeDynamicFieldConfig($config),
+            'options'             => $attributes,
+            'selected_attributes' => $config['attributes'],
+            'separator'           => $config['separator'],
+            'fallback'            => $config['fallback'],
+            'template'            => $config['template'],
+            'label'               => __('Attribute to display', 'dynamicfields'),
+            'message'             => $message,
+            'question_id'         => $question->getID(),
          ]
       );
       return $out;

@@ -84,6 +84,8 @@ class PluginDynamicfieldsHelper extends CommonDBTM
     */
    const SOURCE_FIELDTYPES = ['glpiselect', 'dropdown'];
 
+   const DEFAULT_SEPARATOR = ' - ';
+
    private static $attributesCache = [];
 
    private static $allowlistCache = [];
@@ -204,14 +206,179 @@ class PluginDynamicfieldsHelper extends CommonDBTM
     * @param string $itemtype
     * @return array attribute => human readable label
     */
+   private static function sanitizeDynamicConfigText($value, int $maxLength, string $default): string {
+      if (!is_scalar($value)) {
+         return $default;
+      }
+      $value = preg_replace('/[\x00-\x1F\x7F]/u', '', (string)$value);
+      if ($value === null) {
+         $value = '';
+      }
+      if (function_exists('mb_substr')) {
+         return mb_substr($value, 0, $maxLength, 'UTF-8');
+      }
+      return substr($value, 0, $maxLength);
+   }
+
+   public static function normalizeDynamicFieldConfig($raw): array {
+      if (is_string($raw)) {
+         $trimmed = trim($raw);
+         if ($trimmed !== '' && $trimmed[0] === '{') {
+            $decoded = json_decode($trimmed, true);
+            $raw = is_array($decoded) ? $decoded : [];
+         } elseif ($trimmed !== '') {
+            $raw = ['attribute' => $trimmed];
+         } else {
+            $raw = [];
+         }
+      }
+      if (!is_array($raw)) {
+         $raw = [];
+      }
+
+      $sourceQuestionId = (int)($raw['source_question_id'] ?? 0);
+      $candidates = [];
+      if (isset($raw['attributes'])) {
+         if (is_array($raw['attributes'])) {
+            $candidates = $raw['attributes'];
+         } elseif (is_string($raw['attributes'])) {
+            $candidates = preg_split('/[\s,;]+/', $raw['attributes']) ?: [];
+         }
+      }
+      if (empty($candidates) && isset($raw['attribute'])) {
+         if (is_array($raw['attribute'])) {
+            $candidates = $raw['attribute'];
+         } elseif (is_string($raw['attribute'])) {
+            $candidates = preg_split('/[\s,;]+/', $raw['attribute']) ?: [];
+         } else {
+            $candidates = [$raw['attribute']];
+         }
+      }
+
+      $attributes = [];
+      foreach ($candidates as $candidate) {
+         if (!is_scalar($candidate)) {
+            continue;
+         }
+         $candidate = strtolower(trim((string)$candidate));
+         if ($candidate === '') {
+            continue;
+         }
+         $attributes[] = $candidate;
+      }
+      $attributes = array_values(array_unique($attributes));
+      if (count($attributes) > 20) {
+         $attributes = array_slice($attributes, 0, 20);
+      }
+
+      $separatorRaw = array_key_exists('separator', $raw) ? $raw['separator'] : self::DEFAULT_SEPARATOR;
+      $separator = self::sanitizeDynamicConfigText($separatorRaw, 50, self::DEFAULT_SEPARATOR);
+      $fallback = self::sanitizeDynamicConfigText($raw['fallback'] ?? '', 500, '');
+      $template = self::sanitizeDynamicConfigText($raw['template'] ?? '', 500, '');
+
+      return [
+         'source_question_id' => $sourceQuestionId,
+         'attribute'          => $attributes[0] ?? '',
+         'attributes'         => $attributes,
+         'separator'          => $separator,
+         'fallback'           => $fallback,
+         'template'           => $template,
+      ];
+   }
+
+   public static function encodeDynamicFieldConfig(array $config): string {
+      $config = self::normalizeDynamicFieldConfig($config);
+      if (
+         count($config['attributes']) === 1
+         && $config['separator'] === self::DEFAULT_SEPARATOR
+         && $config['fallback'] === ''
+         && $config['template'] === ''
+      ) {
+         return (string)$config['attributes'][0];
+      }
+      $payload = [
+         'attributes' => $config['attributes'],
+         'separator'  => $config['separator'],
+         'fallback'   => $config['fallback'],
+         'template'   => $config['template'],
+      ];
+      $encoded = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+      return $encoded === false ? '' : $encoded;
+   }
+
+   public static function areAllowedDynamicAttributes(string $itemtype, array $attributes): bool {
+      if (empty($attributes)) {
+         return false;
+      }
+      foreach ($attributes as $attribute) {
+         if (!self::isAllowedDynamicAttribute($itemtype, (string)$attribute)) {
+            return false;
+         }
+      }
+      return true;
+   }
+
+   public static function resolveConfiguredValue(string $itemtype, $itemsId, array $config): array {
+      $empty = ['value' => '', 'display' => ''];
+      $config = self::normalizeDynamicFieldConfig($config);
+      $attributes = $config['attributes'];
+      if (empty($attributes) || !self::areAllowedDynamicAttributes($itemtype, $attributes)) {
+         return $empty;
+      }
+
+      $fallback = (string)$config['fallback'];
+      $fallbackResult = $fallback !== '' ? ['value' => $fallback, 'display' => $fallback] : $empty;
+      if ($itemsId === '' || $itemsId === null || $itemsId == '0') {
+         return $fallbackResult;
+      }
+
+      $values = [];
+      $hasValue = false;
+      foreach ($attributes as $attribute) {
+         $resolved = self::resolveAttributeValue($itemtype, $itemsId, (string)$attribute);
+         $value = (string)($resolved['value'] ?? '');
+         $values[$attribute] = $value;
+         if (trim($value) !== '') {
+            $hasValue = true;
+         }
+      }
+      if (!$hasValue) {
+         return $fallbackResult;
+      }
+
+      $template = (string)$config['template'];
+      if ($template !== '') {
+         $out = $template;
+         foreach ($values as $attribute => $value) {
+            $out = str_replace('{' . $attribute . '}', $value, $out);
+         }
+         if (trim($out) === '') {
+            return $fallbackResult;
+         }
+         return ['value' => $out, 'display' => $out];
+      }
+
+      $parts = [];
+      foreach ($values as $value) {
+         if (trim($value) !== '') {
+            $parts[] = $value;
+         }
+      }
+      $out = implode((string)$config['separator'], $parts);
+      if (trim($out) === '') {
+         return $fallbackResult;
+      }
+      return ['value' => $out, 'display' => $out];
+   }
+
    /**
-    * @return array{source_question_id:int,attribute:string,itemtype:string}
+    * @return array{source_question_id:int,attribute:string,attributes:array<int,string>,separator:string,fallback:string,template:string,itemtype:string}
     */
    public static function getGlpi11DynamicConfigFromQuestion($question): array {
       $raw = $question->fields['extra_data'] ?? '{}';
       $decoded = is_string($raw) ? json_decode($raw, true) : $raw;
-      $sourceId = is_array($decoded) ? (int)($decoded['source_question_id'] ?? 0) : 0;
-      $attribute = is_array($decoded) ? strtolower(trim((string)($decoded['attribute'] ?? ''))) : '';
+      $config = self::normalizeDynamicFieldConfig(is_array($decoded) ? $decoded : []);
+      $sourceId = (int)$config['source_question_id'];
       $itemtype = '';
       if ($sourceId > 0) {
          $source = new \Glpi\Form\Question();
@@ -223,7 +390,8 @@ class PluginDynamicfieldsHelper extends CommonDBTM
             }
          }
       }
-      return ['source_question_id' => $sourceId, 'attribute' => $attribute, 'itemtype' => $itemtype];
+      $config['itemtype'] = $itemtype;
+      return $config;
    }
 
    public static function getConfiguredAttributeAllowlist(string $itemtype = ''): array {
@@ -481,9 +649,9 @@ class PluginDynamicfieldsHelper extends CommonDBTM
    public static function resolveGlpi11ValueFromAnswers($question, array $answers = []): array {
       $config = self::getGlpi11DynamicConfigFromQuestion($question);
       $sourceId = (int)$config['source_question_id'];
-      $attribute = strtolower(trim((string)$config['attribute']));
+      $attributes = $config['attributes'];
       $empty = ['value' => '', 'display' => ''];
-      if ($sourceId <= 0 || $attribute === '') {
+      if ($sourceId <= 0 || empty($attributes)) {
          return $empty;
       }
       $source = new \Glpi\Form\Question();
@@ -497,14 +665,11 @@ class PluginDynamicfieldsHelper extends CommonDBTM
       $sourceRaw = $source->fields['extra_data'] ?? '{}';
       $sourceExtra = is_string($sourceRaw) ? json_decode($sourceRaw, true) : $sourceRaw;
       $itemtype = is_array($sourceExtra) ? (string)($sourceExtra['itemtype'] ?? '') : '';
-      if (!self::isAllowedDynamicAttribute($itemtype, $attribute)) {
+      if (!self::areAllowedDynamicAttributes($itemtype, $attributes)) {
          return $empty;
       }
       $itemsId = self::extractItemsIdFromAnswer($answers[$sourceId] ?? $answers[(string)$sourceId] ?? null);
-      if ($itemsId <= 0) {
-         return $empty;
-      }
-      return self::resolveAttributeValue($itemtype, $itemsId, $attribute);
+      return self::resolveConfiguredValue($itemtype, $itemsId, $config);
    }
 
    public static function extractItemsIdFromAnswer(mixed $answer): int {

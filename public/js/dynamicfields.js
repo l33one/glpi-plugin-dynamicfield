@@ -36,6 +36,53 @@
       return token;
    }
 
+   window.pluginDynamicfieldsSyncAttributeConfig = function (questionId) {
+      var $container = $('#plugin_dynamicfields_attribute_parameter_' + questionId);
+      if ($container.length === 0) {
+         return;
+      }
+      var $hidden = $container.find('[data-df-attr-hidden]').first();
+      var $select = $container.find('[data-df-attribute-select]').first();
+      if (!$hidden.length || !$select.length) {
+         return;
+      }
+
+      var attributes = $select.val();
+      if (!Array.isArray(attributes)) {
+         attributes = attributes ? [attributes] : [];
+      }
+      var separator = $container.find('[data-df-separator]').val();
+      if (separator === undefined) {
+         separator = $container.attr('data-default-separator') || ' - ';
+      }
+      var fallback = $container.find('[data-df-fallback]').val() || '';
+      var template = $container.find('[data-df-template]').val() || '';
+
+      var value = '';
+      if (attributes.length === 1 && separator === ' - ' && fallback === '' && template === '') {
+         value = attributes[0];
+      } else {
+         value = JSON.stringify({
+            attributes: attributes,
+            separator: separator,
+            fallback: fallback,
+            template: template
+         });
+      }
+      $hidden.val(value);
+   };
+
+   if (window.jQuery) {
+      jQuery(document).on(
+         'change input',
+         '[data-df-attr-config] [data-df-attribute-select], [data-df-attr-config] [data-df-separator], [data-df-attr-config] [data-df-fallback], [data-df-attr-config] [data-df-template]',
+         function () {
+            var $container = jQuery(this).closest('[data-df-attr-config]');
+            window.pluginDynamicfieldsSyncAttributeConfig($container.attr('data-df-attr-config'));
+         }
+      );
+   }
+
    /**
     * Designer: source question changed. Refresh the attribute dropdown.
     *
@@ -154,9 +201,25 @@
       }
 
       var sourceQuestionId = $input.data('source-question');
-      var attribute = $input.data('attribute');
+      var attributes = [];
+      try {
+         attributes = JSON.parse($input.attr('data-attributes') || '[]');
+      } catch (e) {
+         attributes = [];
+      }
+      if (!Array.isArray(attributes) || attributes.length === 0) {
+         var legacyAttribute = $input.data('attribute');
+         attributes = legacyAttribute ? [legacyAttribute] : [];
+      }
+      var separator = $input.attr('data-separator');
+      if (separator === undefined) {
+         separator = ' - ';
+      }
+      separator = separator || '';
+      var fallback = $input.attr('data-fallback') || '';
+      var template = $input.attr('data-template') || '';
       var ajaxUrl = $input.data('ajax-url');
-      if (!sourceQuestionId || !attribute || !ajaxUrl) {
+      if (!sourceQuestionId || attributes.length === 0 || !ajaxUrl) {
          return;
       }
 
@@ -167,7 +230,7 @@
          var $source = $('select[name="' + sourceFieldName + '"]');
          var itemsId = $source.length ? $source.val() : null;
          if (!itemsId) {
-            $input.val('');
+            $input.val(fallback);
             return;
          }
 
@@ -179,7 +242,10 @@
                source_question_id: sourceQuestionId,
                question_id: questionId,
                items_id: itemsId,
-               attribute: attribute
+               attributes: attributes.join(','),
+               separator: separator,
+               fallback: fallback,
+               template: template
             },
             dataType: 'json',
             beforeSend: function (xhr) {
@@ -189,10 +255,10 @@
                }
             },
             success: function (response) {
-               $input.val((response && response.value) ? response.value : '');
+               $input.val((response && response.value) ? response.value : fallback);
             },
             error: function () {
-               $input.val('');
+               $input.val(fallback);
             }
          });
       };
