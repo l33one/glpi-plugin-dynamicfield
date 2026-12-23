@@ -42,25 +42,13 @@ foreach (['data-df-source-search', 'data-df-admin-feedback', 'data-df-admin-help
    df_assert_true(strpos($adminTemplate, $marker) !== false, 'GLPI 11 admin template contains ' . $marker);
 }
 
-$sourceTemplate = (string)file_get_contents($root . '/templates/questionparameter/dynamic_source_question.html.twig');
-foreach (['data-str-loading', 'data-str-error', 'data-str-source-changed'] as $marker) {
-   df_assert_true(strpos($sourceTemplate, $marker) !== false, 'Formcreator source template contains ' . $marker);
-}
-
 $js11 = (string)file_get_contents($root . '/js/dynamicfields_glpi11.js');
 foreach (['getStr(', 'filterSourceOptions(', 'optgroup', 'strLoading', 'strError', 'strSourceChanged', 'dataDfAdminFeedback'] as $marker) {
    $needle = $marker === 'dataDfAdminFeedback' ? 'data-df-admin-feedback' : $marker;
    df_assert_true(strpos($js11, $needle) !== false, 'GLPI 11 JS contains UX marker: ' . $needle);
 }
 
-$js10 = (string)file_get_contents($root . '/js/dynamicfields.js');
-foreach (['data-str-loading', 'data-str-error', 'data-str-source-changed', 'pluginDynamicfieldsSyncAttributeConfig'] as $marker) {
-   df_assert_true(strpos($js10, $marker) !== false, 'Formcreator JS contains UX marker: ' . $marker);
-}
-
 $publicJs11 = (string)file_get_contents($root . '/public/js/dynamicfields_glpi11.js');
-$publicJs10 = (string)file_get_contents($root . '/public/js/dynamicfields.js');
 df_assert_same($js11, $publicJs11, 'public GLPI 11 JS is synchronized');
-df_assert_same($js10, $publicJs10, 'public Formcreator JS is synchronized');
 
 echo "I18N UX OK\n";

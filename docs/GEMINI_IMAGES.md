@@ -1,4 +1,4 @@
-﻿# GEMINI_IMAGES.md
+# GEMINI_IMAGES.md
 
 Descrições completas das **6 imagens** da tela de configuração (manual visual) do plugin
 **Campos Dinâmicos Formulário** (`dynamicfields`).
@@ -12,7 +12,7 @@ Descrições completas das **6 imagens** da tela de configuração (manual visua
 
 ## Guia de estilo (vale para todas as imagens)
 
-- **Visual:** UI mockup/flat moderna, **limpa** e com **cores suaves** (estilo GLPI 10/11).
+- **Visual:** UI mockup/flat moderna, **limpa** e com **cores suaves** (estilo GLPI 11).
 - **Paleta:**
   - Indigo principal: `#5b6ff0`
   - Ciano: `#2bb3d6`
@@ -75,12 +75,12 @@ Fundo com gradiente suave de **indigo → violeta → verde bem claros**
 
 ---
 
-## 2. `designer.png` — Designer do Formcreator (adicionando o campo)
+## 2. `designer.png` — Editor de formulários nativo do GLPI 11 (adicionando o campo)
 
 - **Caminho:** `public/templates/config/images/designer.png`
 - **Formato:** PNG, paisagem, **1600 × 1000 px**.
 - **Objetivo no manual:** mostra onde o administrador adiciona a pergunta do tipo
-  **"Campo Dinâmico"** no designer de formulário do Formcreator (Form Creator → Forms).
+  **"Campo Dinâmico"** no editor de formulários nativo do GLPI 11 (Administração → Formulários).
 
 ### Descrição visual
 
@@ -98,20 +98,20 @@ Layout de tela de designer, com **barra de topo** e **duas colunas**:
   - Campo rotulado **"Tipo de questão"**: *select* estilizado mostrando **"Campo Dinâmico"**
     aberto com uma lista de opções (Glpi select, Dropdown, Text, Campo Dinâmico — sendo a
     última **destacada em indigo**).
-  - Abaixo, área em *placeholder*: **"Configure via parâmetros abaixo (Questão de origem /
+  - Abaixo, área em *placeholder*: **"Configure abaixo (Questão de origem /
     Atributo a exibir)"** em texto cinza.
 
 ### Prompt (copie e cole no Gemini)
 
-> Ilustração flat de UI mockup, paisagem 1600x1000, da tela do designer de formulários do
-> GLPI Formcreator. Barra de topo com breadcrumb "Forms > Abertura de chamado - TI" e botão
+> Ilustração flat de UI mockup, paisagem 1600x1000, da tela do editor de formulários nativo do
+> GLPI 11. Barra de topo com breadcrumb "Forms > Abertura de chamado - TI" e botão
 > "Salvar" verde à direita. Duas colunas: à esquerda, uma lista de perguntas com três itens:
 > "Qual computador?" (ícone de computador azul #5b6ff0), "Número de série" (selecionado, com
 > borda indigo #5b6ff0, fundo #eef0ff, ícone de raio roxo e chip "Campo Dinâmico"), e
 > "Descrição do problema" (ícone de texto). À direita, o painel "Detalhes da pergunta" com o
 > campo "Tipo de questão" exibindo um select aberto onde "Campo Dinâmico" aparece destacado em
 > indigo sobre outras opções (Glpi select, Dropdown, Text). Abaixo um texto cinza em
-> placeholder: "Configure via parâmetros abaixo (Questão de origem / Atributo a exibir)".
+> placeholder: "Configure abaixo (Questão de origem / Atributo a exibir)".
 > Textos em português do Brasil, cantos arredondados (12–16px), sombras suaves
 > (rgba(80,100,180,.10)), fundo #f6f8ff, visual limpo e moderno.
 

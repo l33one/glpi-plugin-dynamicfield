@@ -5,7 +5,7 @@
 #  -------------------------------------------------------------------------
 msgid ""
 msgstr ""
-"Project-Id-Version: dynamicfields 1.0.0\n"
+"Project-Id-Version: dynamicfields 3.0.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-24 12:00+0000\n"
 "PO-Revision-Date: 2026-09-24 12:00+0000\n"
@@ -23,57 +23,23 @@ msgstr "Campos Dinâmicos Formulário"
 msgid "Dynamic field"
 msgstr "Campo dinâmico"
 
-msgid "Dynamic field attribute"
-msgid_plural "Dynamic field attributes"
-msgstr[0] "Atributo do campo dinâmico"
-msgstr[1] "Atributos do campo dinâmico"
-
-msgid "Dynamic field source question"
-msgid_plural "Dynamic field source questions"
-msgstr[0] "Questão de origem do campo dinâmico"
-msgstr[1] "Questões de origem do campo dinâmico"
-
 msgid "Source question"
 msgstr "Questão de origem"
-
-msgid "Attribute"
-msgstr "Atributo"
 
 msgid "Attribute to display"
 msgstr "Atributo a exibir"
 
-msgid "Select a question of type \"GLPI object\" or \"Dropdown\" first."
-msgstr "Selecione primeiro uma questão de origem do tipo \"Objeto do GLPI\" ou \"Lista suspensa\"."
-
-msgid "No previous compatible question found."
-msgstr "Nenhuma questão anterior compatível encontrada."
-
-msgid "The attribute \"%s\" is not valid for the selected source question."
-msgstr "O atributo \"%s\" não é válido para a questão de origem selecionada."
-
 msgid "The plugin directory must be named \"dynamicfields\", so install the plugin under plugins/dynamicfields."
 msgstr "O diretório do plugin deve ser nomeado \"dynamicfields\". Instale o plugin em plugins/dynamicfields."
-
-msgid "The Formcreator plugin must be installed and active (version 2.13 or above)."
-msgstr "O plugin Formcreator deve estar instalado e ativo (versão 2.13 ou superior)."
-
-msgid "Formcreator is not patched to accept external question types. Apply the patch with: php plugins/dynamicfields/patches/apply.php"
-msgstr "O Formcreator não está com o patch que aceita tipos de questão externos. Aplique o patch com: php plugins/dynamicfields/patches/apply.php"
 
 msgid "The question type \"Campo Dinâmico\" is not registered."
 msgstr "O tipo de questão \"Campo Dinâmico\" não está registrado."
 
-msgid "UUID or ID is mandatory for %1$s"
-msgstr "UUID ou ID é obrigatório para %1$s"
-
-msgid "Failed to add or update the %1$s"
-msgstr "Falha ao adicionar ou atualizar o %1$s"
-
 msgid "Dynamic field usage manual"
 msgstr "Manual de utilização do campo dinâmico"
 
-msgid "Extension for the Formcreator plugin. It adds the \"Dynamic field\" question type: a read-only field that is filled automatically from an attribute of a previous question (GLPI object or dropdown) of the same form."
-msgstr "Extensão para o plugin Formcreator. Adiciona o tipo de questão \"Campo Dinâmico\": um campo somente-leitura que é preenchido automaticamente a partir de um atributo de uma questão anterior (objeto GLPI ou lista suspensa) do mesmo formulário."
+msgid "Extension for the native GLPI 11 forms. It adds the \"Dynamic field\" question type: a read-only field that is filled automatically from an attribute of a previous question (GLPI object or dropdown) of the same form."
+msgstr "Extensão para os formulários nativos do GLPI 11. Adiciona o tipo de questão \"Campo Dinâmico\": um campo somente-leitura que é preenchido automaticamente a partir de um atributo de uma questão anterior (objeto GLPI ou lista suspensa) do mesmo formulário."
 
 msgid "Example: a ticket form asks for \"Computer\" (GLPI object question); next to it, the Dynamic field displays the location or serial number of the chosen computer -- without the user typing anything."
 msgstr "Exemplo: um formulário de chamado pede \"Computador\" (questão de objeto do GLPI); ao lado, o Campo Dinâmico exibe a localização ou o número de série do computador escolhido -- sem o usuário digitar nada."
@@ -81,17 +47,17 @@ msgstr "Exemplo: um formulário de chamado pede \"Computador\" (questão de obje
 msgid "Creating a dynamic field (designer)"
 msgstr "Criando um campo dinâmico (designer)"
 
-msgid "In Form Creator > Forms, open (or create) a form and go to the designer of an item."
-msgstr "Em Form Creator > Formulários, abra (ou crie) um formulário e vá ao designer de um item."
+msgid "In Administration > Forms, open (or create) a form and go to the form editor."
+msgstr "Em Administração > Formulários, abra (ou crie) um formulário e vá ao editor de formulários."
 
-msgid "Add the item that will be the \"source\": a question of type \"GLPI object\" or \"Dropdown\", configured normally (e.g. a Computer object, with the question \"Which computer?\")."
-msgstr "Adicione o item que será a \"origem\": uma questão do tipo \"Objeto do GLPI\" ou \"Lista suspensa\", configurada normalmente (ex.: um objeto Computer, com a pergunta \"Qual computador?\")."
+msgid "Add the question that will be the \"source\": a question of type \"GLPI object\" or \"Dropdown\", configured normally (e.g. a Computer object, with the question \"Which computer?\")."
+msgstr "Adicione a questão que será a \"origem\": uma questão do tipo \"Objeto do GLPI\" ou \"Lista suspensa\", configurada normalmente (ex.: um objeto Computer, com a pergunta \"Qual computador?\")."
 
-msgid "Add another item and choose the question type \"Dynamic field\"."
-msgstr "Adicione outro item e escolha o tipo de questão \"Campo Dinâmico\"."
+msgid "Add another question and choose the question type \"Dynamic field\"."
+msgstr "Adicione outra questão e escolha o tipo de questão \"Campo Dinâmico\"."
 
-msgid "Set its parameters: \"Source question\" and \"Attribute to display\" (see below)."
-msgstr "Defina os parâmetros: \"Questão de origem\" e \"Atributo a exibir\" (veja abaixo)."
+msgid "Configure it: \"Source question\" and \"Attributes to display\" (see below)."
+msgstr "Configure: \"Questão de origem\" e \"Atributos a exibir\" (veja abaixo)."
 
 msgid "Save the form."
 msgstr "Salve o formulário."
@@ -114,14 +80,14 @@ msgstr "Depois de escolher a origem, escolha qual coluna do item selecionado ser
 msgid "In the final form, the value is filled in automatically and the field is read-only."
 msgstr "No formulário final, o valor é preenchido automaticamente e o campo fica somente-leitura."
 
-msgid "Adding a question with the \"Dynamic field\" type in the Formcreator designer."
-msgstr "Adicionando uma pergunta do tipo \"Campo Dinâmico\" no designer do Formcreator."
+msgid "Adding a question with the \"Dynamic field\" type in the native GLPI 11 form editor."
+msgstr "Adicionando uma pergunta do tipo \"Campo Dinâmico\" no editor de formulários nativo do GLPI 11."
 
-msgid "The \"Source question\" parameter lists the previous compatible questions."
-msgstr "O parâmetro \"Questão de origem\" lista as perguntas anteriores compatíveis."
+msgid "The \"Source question\" setting lists the previous compatible questions."
+msgstr "A configuração \"Questão de origem\" lista as perguntas anteriores compatíveis."
 
-msgid "The \"Attribute to display\" parameter lists the columns of the source item type."
-msgstr "O parâmetro \"Atributo a exibir\" lista as colunas do tipo de item de origem."
+msgid "The \"Attributes to display\" setting lists the columns of the source item type."
+msgstr "A configuração \"Atributos a exibir\" lista as colunas do tipo de item de origem."
 
 msgid "The source question must be above the dynamic field; a source below it is ignored."
 msgstr "A pergunta de origem deve ficar acima do campo dinâmico; uma origem abaixo é ignorada."
@@ -137,9 +103,6 @@ msgstr "A origem deve ser uma questão posicionada antes do campo dinâmico na o
 
 msgid "Only \"GLPI object\" and \"Dropdown\" questions can be used as source."
 msgstr "Apenas questões do tipo \"Objeto do GLPI\" e \"Lista suspensa\" podem ser usadas como origem."
-
-msgid "Requires the Formcreator patch (see the README for installation)."
-msgstr "Requer o patch no Formcreator (veja o README para instalação)."
 
 msgid "Select a question..."
 msgstr "Selecione uma questão..."

@@ -6,12 +6,12 @@
    <logo>https://raw.githubusercontent.com/l33one/glpi-plugin-dynamicfield/master/public/templates/config/images/hero-diagram.png</logo>
    <description>
       <short>
-         <en>Dynamic field question type for GLPI (Formcreator on GLPI 10, native forms on GLPI 11)</en>
-         <pt_BR>Tipo de questão "Campo Dinâmico" para GLPI (Formcreator no GLPI 10, formulários nativos no GLPI 11)</pt_BR>
+         <en>Dynamic field question type for GLPI 11 native forms</en>
+         <pt_BR>Tipo de questão "Campo Dinâmico" para os formulários nativos do GLPI 11</pt_BR>
       </short>
       <long>
-         <en>Adds the "Dynamic Field" question type: a read-only field automatically filled in real time from an attribute of a previous item/dropdown question in the same form. Supports Formcreator (GLPI 10) and native forms (GLPI 11).</en>
-         <pt_BR>Adiciona o tipo de questão "Campo Dinâmico": campo somente-leitura preenchido automaticamente em tempo real a partir de um atributo de uma questão anterior (objeto GLPI ou lista suspensa) do mesmo formulário. Suporta Formcreator (GLPI 10) e formulários nativos (GLPI 11).</pt_BR>
+         <en>Adds the "Dynamic Field" question type: a read-only field automatically filled in real time from an attribute of a previous item/dropdown question in the same form. For GLPI 11 native forms (GLPI 10 users: stay on version 2.0.0).</en>
+         <pt_BR>Adiciona o tipo de questão "Campo Dinâmico": campo somente-leitura preenchido automaticamente em tempo real a partir de um atributo de uma questão anterior (objeto GLPI ou lista suspensa) do mesmo formulário. Para formulários nativos do GLPI 11 (GLPI 10: permaneça na versão 2.0.0).</pt_BR>
       </long>
    </description>
    <homepage>https://github.com/l33one/glpi-plugin-dynamicfield</homepage>
@@ -24,6 +24,11 @@
    </authors>
    <versions>
       <version>
+         <num>3.0.0</num>
+         <compatibility>~11.0.0</compatibility>
+         <download_url>https://github.com/l33one/glpi-plugin-dynamicfield/releases/download/3.0.0/dynamicfields-3.0.0.tar.gz</download_url>
+      </version>
+      <version>
          <num>2.0.0</num>
          <compatibility>~10.0.0</compatibility>
          <compatibility>~11.0.0</compatibility>
@@ -34,11 +39,6 @@
          <compatibility>~10.0.0</compatibility>
          <download_url>https://github.com/l33one/glpi-plugin-dynamicfield/releases/download/1.0.1/dynamicfields-1.0.1.tar.gz</download_url>
       </version>
-      <version>
-         <num>1.0.0</num>
-         <compatibility>~10.0.0</compatibility>
-         <download_url>https://github.com/l33one/glpi-plugin-dynamicfield/releases/download/1.0.0/dynamicfields-1.0.0.tar.gz</download_url>
-      </version>
    </versions>
    <langs>
       <lang>en_GB</lang>
@@ -47,13 +47,11 @@
    <license>GPL v2+</license>
    <tags>
       <en>
-         <tag>formcreator</tag>
          <tag>forms</tag>
          <tag>dynamic</tag>
          <tag>fields</tag>
       </en>
       <pt_BR>
-         <tag>formcreator</tag>
          <tag>formulários</tag>
          <tag>dinâmico</tag>
          <tag>campos</tag>
