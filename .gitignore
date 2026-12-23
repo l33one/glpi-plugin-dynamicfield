@@ -20,7 +20,6 @@ composer.lock
 .tmp/
 
 # --- Local development / test infrastructure (not part of the plugin) ---
-docker-compose.glpi10.yml
 docker-compose.glpi11.yml
 docker/
 test-plugin.ps1

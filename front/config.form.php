@@ -5,7 +5,7 @@
  *  -------------------------------------------------------------------------
  *  Configuration page of the plugin. As the plugin has no tunable option,
  *  the page shows a visual guide: what the "Campo Dinâmico" question type
- *  does and how GLPI administrators build it in the Formcreator designer.
+ *  does and how GLPI administrators build it in the native GLPI 11 form editor.
  *
  *  Reached from the Plugins list via the "Configure" button
  *  ($PLUGIN_HOOKS['config_page']).
@@ -150,11 +150,9 @@ Html::header(
 
 // Page style (modern, soft palette).
 // GLPI 11 serves static plugin resources from the plugin `public/` directory and
-// maps the URL `/plugins/<key>/<resource>` to `public/<resource>`. GLPI 10 serves
-// them directly, so the `/public` prefix must be part of the URL there.
+// maps the URL `/plugins/<key>/<resource>` to `public/<resource>`.
 global $CFG_GLPI;
-$assetsUrl = ($CFG_GLPI['root_doc'] ?? '') . '/plugins/dynamicfields'
-   . (version_compare(GLPI_VERSION, '11.0', '>=') ? '' : '/public');
+$assetsUrl = ($CFG_GLPI['root_doc'] ?? '') . '/plugins/dynamicfields';
 echo Html::css($assetsUrl . '/css/config_manual.css');
 
 $manual = [
@@ -163,7 +161,7 @@ $manual = [
    'plugin_version' => PLUGIN_DYNAMICFIELDS_VERSION,
    'images_dir'     => $assetsUrl . '/templates/config/images',
    'description'    => __(
-      'Extension for the Formcreator plugin. It adds the "Dynamic field" question type: '
+      'Extension for the native GLPI 11 forms. It adds the "Dynamic field" question type: '
       . 'a read-only field that is filled automatically from an attribute of a previous '
       . 'question (GLPI object or dropdown) of the same form.',
       'dynamicfields'
@@ -188,15 +186,15 @@ $manual = [
          'tone'    => 'indigo',
          'title'   => __('Creating a dynamic field (designer)', 'dynamicfields'),
          'steps'   => [
-            __('In Form Creator > Forms, open (or create) a form and go to the designer of an item.', 'dynamicfields'),
-            __('Add the item that will be the "source": a question of type "GLPI object" or "Dropdown", configured normally (e.g. a Computer object, with the question "Which computer?").', 'dynamicfields'),
-            __('Add another item and choose the question type "Dynamic field".', 'dynamicfields'),
-            __('Set its parameters: "Source question" and "Attribute to display" (see below).', 'dynamicfields'),
+            __('In Administration > Forms, open (or create) a form and go to the form editor.', 'dynamicfields'),
+            __('Add the question that will be the "source": a question of type "GLPI object" or "Dropdown", configured normally (e.g. a Computer object, with the question "Which computer?").', 'dynamicfields'),
+            __('Add another question and choose the question type "Dynamic field".', 'dynamicfields'),
+            __('Configure it: "Source question" and "Attributes to display" (see below).', 'dynamicfields'),
             __('Save the form.', 'dynamicfields'),
          ],
          'image'   => 'designer.png',
          'caption' => __(
-            'Adding a question with the "Dynamic field" type in the Formcreator designer.',
+            'Adding a question with the "Dynamic field" type in the native GLPI 11 form editor.',
             'dynamicfields'
          ),
       ],
@@ -217,7 +215,7 @@ $manual = [
          ),
          'image'   => 'source.png',
          'caption' => __(
-            'The "Source question" parameter lists the previous compatible questions.',
+            'The "Source question" setting lists the previous compatible questions.',
             'dynamicfields'
          ),
       ],
@@ -234,7 +232,7 @@ $manual = [
          ),
          'image'   => 'attribute.png',
          'caption' => __(
-            'The "Attribute to display" parameter lists the columns of the source item type.',
+            'The "Attributes to display" setting lists the columns of the source item type.',
             'dynamicfields'
          ),
       ],
@@ -246,7 +244,6 @@ $manual = [
             __('The dynamic field does not work in public (anonymous) forms: filling it requires an authenticated session.', 'dynamicfields'),
             __('The source must be a question located before the dynamic field in the form order.', 'dynamicfields'),
             __('Only "GLPI object" and "Dropdown" questions can be used as source.', 'dynamicfields'),
-            __('Requires the Formcreator patch (see the README for installation).', 'dynamicfields'),
          ],
          'image'   => 'order.png',
          'caption' => __(

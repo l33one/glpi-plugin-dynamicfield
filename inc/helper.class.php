@@ -6,12 +6,11 @@
  *  Helper class: shared utilities for the plugin.
  *
  *  Responsibilities:
- *   - List the compatible "source questions" of a form (questions of type
- *     "GLPI object" or "Dropdown" placed before the current one).
  *   - List the displayable attributes of an itemtype (raw columns of its
  *     main table, excluding sensitive columns such as passwords/tokens).
  *   - Resolve the value of an attribute for a given item (the runtime
- *     computation used by front/ajax.php?action=get_field_value).
+ *     computation used by front/ajax.php?action=get_field_value_glpi11).
+ *   - GLPI 11 native-form source compatibility and access checks.
  *  -------------------------------------------------------------------------
  *  LICENSE: GPL-2.0+
  *  -------------------------------------------------------------------------
@@ -76,14 +75,6 @@ class PluginDynamicfieldsHelper extends CommonDBTM
       'template',
    ];
 
-   /**
-    * Question fieldtypes that can be used as a source for a dynamic field.
-    * "glpiselect" = GLPI object, "dropdown" = Dropdown.
-    *
-    * @var array
-    */
-   const SOURCE_FIELDTYPES = ['glpiselect', 'dropdown'];
-
    const DEFAULT_SEPARATOR = ' - ';
 
    private static $attributesCache = [];
@@ -94,122 +85,6 @@ class PluginDynamicfieldsHelper extends CommonDBTM
 
    private static $policyCache = null;
 
-   /**
-    * Get the list of questions of the same form that can be used as the
-    * source of a dynamic field. All questions of type "GLPI object" or
-    * "Dropdown" of the form are returned, ordered by their visual position
-    * in the form (section order, then row, then column).
-    *
-    * @param int $questionId id of the dynamic field question
-    * @return array source_question_id => "[Itemtype] Question name"
-    */
-   public static function getCompatibleSourceQuestions(int $questionId, ?PluginFormcreatorQuestion $question = null): array {
-      global $DB;
-
-      $options = [];
-
-      // When the question is not saved yet (questionId 0), the caller passes
-      // the (unsaved) question object carrying its section; otherwise we load
-      // the persisted question.
-      if ($question === null) {
-         $question = new PluginFormcreatorQuestion();
-         if (!$question->getFromDB($questionId)) {
-            return $options;
-         }
-      }
-
-      // Find all the sections of the form the question belongs to
-      $section = new PluginFormcreatorSection();
-      if (!$section->getFromDB($question->fields['plugin_formcreator_sections_id'])) {
-         return $options;
-      }
-      $sectionIds = [];
-      $sections   = (new PluginFormcreatorSection())->getSectionsFromForm($section->fields['plugin_formcreator_forms_id']);
-      $sectionOrder = [];
-      foreach ($sections as $s) {
-         $sectionIds[]           = $s->getID();
-         $sectionOrder[$s->getID()] = count($sectionOrder);
-      }
-      if (count($sectionIds) === 0) {
-         return $options;
-      }
-
-      $rows = $DB->request([
-         'FROM'  => PluginFormcreatorQuestion::getTable(),
-         'WHERE' => [
-            'plugin_formcreator_sections_id' => $sectionIds,
-            'fieldtype'                      => self::SOURCE_FIELDTYPES,
-         ],
-         'ORDER' => 'id ASC',
-      ]);
-
-      $candidates = [];
-      foreach ($rows as $row) {
-         $source = new PluginFormcreatorQuestion();
-         $source->getFromDB($row['id']);
-         $itemtype = self::getItemtypeForQuestion($source);
-         if ($itemtype === '' || !class_exists($itemtype)) {
-            continue;
-         }
-         if (!is_subclass_of($itemtype, CommonDBTM::class)) {
-            continue;
-         }
-         $itemtypeLabel = call_user_func([$itemtype, 'getTypeName'], 1);
-         $candidates[$row['id']] = [
-            'label'        => sprintf('[%s] %s', $itemtypeLabel, $row['name']),
-            'sectionOrder' => (int)($sectionOrder[$row['plugin_formcreator_sections_id']] ?? 0),
-            'row'          => (int)($row['row'] ?? 0),
-            'col'          => (int)($row['col'] ?? 0),
-         ];
-      }
-
-      // Sort by visual position in the form: section order, then row, then column.
-      uasort($candidates, static function (array $a, array $b): int {
-         return [$a['sectionOrder'], $a['row'], $a['col']] <=> [$b['sectionOrder'], $b['row'], $b['col']];
-      });
-
-      foreach ($candidates as $id => $info) {
-         $options[(string)$id] = $info['label'];
-      }
-
-      return $options;
-   }
-
-   /**
-    * Get the itemtype managed by a formcreator question.
-    *
-    * @param PluginFormcreatorQuestion $question
-    * @return string itemtype class name, empty string if none
-    */
-   public static function getItemtypeForQuestion(PluginFormcreatorQuestion $question): string {
-      $itemtype = $question->fields['itemtype'] ?? '';
-      if (is_array($itemtype)) {
-         $itemtype = json_encode($itemtype);
-      }
-      if (is_string($itemtype) && strlen($itemtype) > 0 && $itemtype[0] === '{') {
-         // Legacy storage: itemtype embedded in JSON (old "fields" type)
-         $decoded = json_decode($itemtype, true);
-         if (is_array($decoded) && isset($decoded['itemtype'])) {
-            $itemtype = $decoded['itemtype'];
-         }
-      }
-      $itemtype = trim((string)$itemtype);
-      if ($itemtype === '' || !class_exists($itemtype)) {
-         return '';
-      }
-      return $itemtype;
-   }
-
-   /**
-    * Get the displayable attributes of an itemtype.
-    *
-    * Raw columns of the itemtype main table, excluding sensitive and system
-    * columns. When the itemtype has no search options (or the itemtype is a
-    * CommonDBTM without rawSearchOptions), falls back to the table columns.
-    *
-    * @param string $itemtype
-    * @return array attribute => human readable label
-    */
    private static function sanitizeDynamicConfigText($value, int $maxLength, string $default): string {
       if (!is_scalar($value)) {
          return $default;
@@ -626,79 +501,6 @@ class PluginDynamicfieldsHelper extends CommonDBTM
          return 0;
       }
       return (int)($section->fields['forms_forms_id'] ?? 0);
-   }
-
-   public static function getFormcreatorQuestionFormId(PluginFormcreatorQuestion $question): int {
-      $section = new PluginFormcreatorSection();
-      if (!$section->getFromDB((int)($question->fields['plugin_formcreator_sections_id'] ?? 0))) {
-         return 0;
-      }
-      return (int)($section->fields['plugin_formcreator_forms_id'] ?? 0);
-   }
-
-   public static function isFormcreatorSourceQuestionCompatible(PluginFormcreatorQuestion $source, int $formId, int $currentQuestionId = 0): bool {
-      if ($source->isNewItem() || $formId <= 0) {
-         return false;
-      }
-      if (self::getFormcreatorQuestionFormId($source) !== $formId) {
-         return false;
-      }
-      if (!in_array($source->fields['fieldtype'] ?? '', self::SOURCE_FIELDTYPES, true)) {
-         return false;
-      }
-      $itemtype = self::getItemtypeForQuestion($source);
-      if ($itemtype === '' || !class_exists($itemtype) || !is_subclass_of($itemtype, CommonDBTM::class)) {
-         return false;
-      }
-      if ($currentQuestionId > 0) {
-         $current = new PluginFormcreatorQuestion();
-         if (!$current->getFromDB($currentQuestionId)) {
-            return false;
-         }
-         if ((int)$source->getID() === $currentQuestionId) {
-            return false;
-         }
-         if (self::getFormcreatorQuestionFormId($current) !== $formId) {
-            return false;
-         }
-         $srcSec = new PluginFormcreatorSection();
-         $curSec = new PluginFormcreatorSection();
-         if ($srcSec->getFromDB((int)$source->fields['plugin_formcreator_sections_id']) && $curSec->getFromDB((int)$current->fields['plugin_formcreator_sections_id'])) {
-            $srcPos = [(int)($srcSec->fields['order'] ?? 0), (int)($source->fields['row'] ?? 0), (int)($source->fields['col'] ?? 0), (int)$source->getID()];
-            $curPos = [(int)($curSec->fields['order'] ?? 0), (int)($current->fields['row'] ?? 0), (int)($current->fields['col'] ?? 0), (int)$current->getID()];
-            if ($srcPos >= $curPos) {
-               return false;
-            }
-         }
-      }
-      return true;
-   }
-
-   public static function canViewFormcreatorFormByQuestion(PluginFormcreatorQuestion $question): bool {
-      $formId = self::getFormcreatorQuestionFormId($question);
-      if ($formId <= 0) {
-         return false;
-      }
-      $form = new PluginFormcreatorForm();
-      if (!$form->getFromDB($formId)) {
-         return false;
-      }
-      if (method_exists($form, 'canViewForRequest')) {
-         return $form->canViewForRequest();
-      }
-      return $form->canViewItem();
-   }
-
-   public static function canUpdateFormcreatorFormByQuestion(PluginFormcreatorQuestion $question): bool {
-      if (!self::canViewFormcreatorFormByQuestion($question)) {
-         return false;
-      }
-      if (method_exists('PluginFormcreatorForm', 'canCreate')) {
-         return PluginFormcreatorForm::canCreate();
-      }
-      $formId = self::getFormcreatorQuestionFormId($question);
-      $form = new PluginFormcreatorForm();
-      return $formId > 0 && $form->getFromDB($formId) && method_exists($form, 'can') && $form->can($formId, UPDATE);
    }
 
    public static function isGlpi11SourceQuestionCompatible($source, int $formId, int $currentQuestionId = 0): bool {

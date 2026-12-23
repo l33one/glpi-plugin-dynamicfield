@@ -7,7 +7,6 @@
 /phpunit.xml.dist export-ignore
 /test-plugin.ps1 export-ignore
 /docker/ export-ignore
-/docker-compose.glpi10.yml export-ignore
 /docker-compose.glpi11.yml export-ignore
 /scripts/ export-ignore
 /tests/ export-ignore

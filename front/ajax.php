@@ -5,13 +5,13 @@
  *  -------------------------------------------------------------------------
  *  AJAX endpoints of the plugin.
  *
- *  Actions:
- *   - get_attributes  (designer)   -> HTML snippet for the "Attribute"
- *     parameter dropdown, based on the selected source question.
- *   - get_field_value (end user)   -> JSON {value, display} with the value
- *     of the chosen attribute for the item selected in the source question.
- *   - get_source_questions_glpi11 / get_attributes_glpi11 / get_field_value_glpi11
- *     (GLPI 11 native forms)
+ *  Actions (GLPI 11 native forms):
+ *   - get_source_questions_glpi11 (designer) -> JSON list of compatible
+ *     source questions of a form.
+ *   - get_attributes_glpi11       (designer) -> JSON list of displayable
+ *     attributes for the selected source question.
+ *   - get_field_value_glpi11      (end user) -> JSON {value, display} with
+ *     the value of the chosen attributes for the selected item.
  *
  *  All actions require an authenticated session and a valid CSRF token.
  *  The token is accepted via X-Glpi-Csrf-Token header or _glpi_csrf_token
@@ -50,14 +50,6 @@ if ($action === '') {
 PluginDynamicfieldsHelper::enforceAjaxRateLimit();
 
 switch ($action) {
-   case 'get_attributes':
-      getAttributes();
-      break;
-
-   case 'get_field_value':
-      getFieldValue();
-      break;
-
    case 'get_source_questions_glpi11':
       getSourceQuestionsGlpi11();
       break;
@@ -73,148 +65,6 @@ switch ($action) {
    default:
       http_response_code(400);
       exit;
-}
-
-/**
- * Designer endpoint: re-renders the attribute parameter dropdown when the
- * designer changes the source question.
- */
-function getAttributes() {
-   $sourceQuestionId = (int)($_REQUEST['source_question_id'] ?? 0);
-   $questionId       = (int)($_REQUEST['question_id'] ?? 0);
-   if ($sourceQuestionId <= 0) {
-      http_response_code(400);
-      exit;
-   }
-
-   $source = new PluginFormcreatorQuestion();
-   if (!$source->getFromDB($sourceQuestionId)) {
-      http_response_code(404);
-      exit;
-   }
-   $formId = PluginDynamicfieldsHelper::getFormcreatorQuestionFormId($source);
-   $form = new PluginFormcreatorForm();
-   if ($formId <= 0 || !$form->getFromDB($formId) || !PluginDynamicfieldsHelper::canViewFormcreatorFormByQuestion($source)) {
-      http_response_code(403);
-      exit;
-   }
-   if (!PluginDynamicfieldsHelper::canUpdateFormcreatorFormByQuestion($source)) {
-      http_response_code(403);
-      exit;
-   }
-   if ($questionId > 0) {
-      $question = new PluginFormcreatorQuestion();
-      if (!$question->getFromDB($questionId) || PluginDynamicfieldsHelper::getFormcreatorQuestionFormId($question) !== $formId) {
-         http_response_code(404);
-         exit;
-      }
-   }
-   if (!PluginDynamicfieldsHelper::isFormcreatorSourceQuestionCompatible($source, $formId, $questionId)) {
-      http_response_code(403);
-      exit;
-   }
-
-   // Validate fieldtype parameter (only alphanumeric and underscores allowed)
-   $rawFieldtype = (string)($_REQUEST['fieldtype'] ?? 'dynamic');
-   $fieldtype = preg_match('/^[a-z0-9_]+$/i', $rawFieldtype) ? $rawFieldtype : 'dynamic';
-
-   // The designer may be editing an existing question whose type was just
-   // changed to "dynamic" but not saved yet: the question loaded from the DB
-   // still has its OLD fieldtype. The parameters must be rendered under the
-   // CURRENT designer fieldtype (which is always "dynamic" for this plugin),
-   // otherwise the name would be _parameters[oldtype][attribute] and the save
-   // would be rejected by Formcreator's checkBeforeSave().
-   if ($questionId > 0) {
-      $question = new PluginFormcreatorQuestion();
-      if (!$question->getFromDB($questionId) || (method_exists($question, 'canViewItem') && !$question->canViewItem())) {
-         http_response_code(404);
-         exit;
-      }
-      $question->fields['fieldtype'] = $fieldtype;
-   } else {
-      $question = new PluginFormcreatorQuestion();
-      $question->getEmpty();
-      $question->fields['fieldtype'] = $fieldtype;
-   }
-
-   // Keep the currently saved attribute as the selected value
-   $savedValue = '';
-   if ($questionId > 0) {
-      $attribute = new PluginDynamicfieldsAttributeParameter();
-      $attribute->getFromDBByCrit([
-         'plugin_formcreator_questions_id' => $questionId,
-         'fieldname'                        => 'attribute',
-      ]);
-      if (!$attribute->isNewItem()) {
-         $savedValue = (string)$attribute->fields['values'];
-      }
-   }
-
-   echo PluginDynamicfieldsAttributeParameter::renderForSource($question, $sourceQuestionId, $savedValue);
-   exit;
-}
-
-/**
- * End-user endpoint: computes the attribute value of the item selected in
- * the source question.
- */
-function getFieldValue() {
-   $config           = PluginDynamicfieldsHelper::normalizeDynamicFieldConfig($_REQUEST);
-   $sourceQuestionId = (int)$config['source_question_id'];
-   $questionId       = (int)($_REQUEST['question_id'] ?? 0);
-   $itemsId          = $_REQUEST['items_id'] ?? '';
-   $attributes       = $config['attributes'];
-   $result = ['value' => '', 'display' => ''];
-
-   if ($sourceQuestionId <= 0 || empty($attributes)) {
-      http_response_code(400);
-      header('Content-Type: application/json; charset=UTF-8');
-      echo json_encode($result);
-      exit;
-   }
-
-   $source = new PluginFormcreatorQuestion();
-   if (!$source->getFromDB($sourceQuestionId)) {
-      http_response_code(404);
-      header('Content-Type: application/json; charset=UTF-8');
-      echo json_encode($result);
-      exit;
-   }
-   $formId = PluginDynamicfieldsHelper::getFormcreatorQuestionFormId($source);
-   $form = new PluginFormcreatorForm();
-   if ($formId <= 0 || !$form->getFromDB($formId) || !PluginDynamicfieldsHelper::canViewFormcreatorFormByQuestion($source)) {
-      http_response_code(403);
-      header('Content-Type: application/json; charset=UTF-8');
-      echo json_encode(['error' => 'forbidden']);
-      exit;
-   }
-   if ($questionId > 0) {
-      $question = new PluginFormcreatorQuestion();
-      if (!$question->getFromDB($questionId) || PluginDynamicfieldsHelper::getFormcreatorQuestionFormId($question) !== $formId) {
-         http_response_code(404);
-         header('Content-Type: application/json; charset=UTF-8');
-         echo json_encode($result);
-         exit;
-      }
-   }
-   if (!PluginDynamicfieldsHelper::isFormcreatorSourceQuestionCompatible($source, $formId, $questionId)) {
-      http_response_code(403);
-      header('Content-Type: application/json; charset=UTF-8');
-      echo json_encode(['error' => 'forbidden']);
-      exit;
-   }
-   $itemtype = PluginDynamicfieldsHelper::getItemtypeForQuestion($source);
-   if (!PluginDynamicfieldsHelper::areAllowedDynamicAttributes($itemtype, $attributes)) {
-      http_response_code(403);
-      header('Content-Type: application/json; charset=UTF-8');
-      echo json_encode(['error' => 'forbidden']);
-      exit;
-   }
-
-   $result = PluginDynamicfieldsHelper::resolveConfiguredValue($itemtype, $itemsId, $config);
-   header('Content-Type: application/json; charset=UTF-8');
-   echo json_encode($result, JSON_UNESCAPED_UNICODE);
-   exit;
 }
 
 /**

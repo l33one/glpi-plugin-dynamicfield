@@ -5,7 +5,7 @@ This reproduces msgfmt's output layout so the file is a valid .mo:
   header(28) | orig string table (n*8) | trans string table (n*8)
   | hash table (4*hsize) | orig strings | trans strings
 
-GLPI 10 loads these from plugin locales/ named <language>.mo.
+GLPI loads these from plugin locales/ named <language>.mo.
 
 Usage: python compile_po_to_mo.py <file.po> [<file.po> ...]
 Writes a <stem>.mo next to each .po.
